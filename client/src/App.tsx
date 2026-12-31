@@ -530,7 +530,7 @@ function logoFor(settings: Record<string, string>, portion?: string): string {
   const key = normalizePortion(portion);
   const specific = key === "girls" ? settings.logoGirls
     : key === "boys" ? settings.logoBoys : "";
-  return (specific || settings.schoolLogo || "").trim();
+  return (specific || settings.schoolLogo || "").trim() || "/icons/school-logo.png";
 }
 function SchoolLogo({ settings, portion, className = "w-11 h-11", iconSize = 24 }: {
   settings: Record<string, string>; portion?: string; className?: string; iconSize?: number;
