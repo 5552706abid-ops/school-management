@@ -81,3 +81,18 @@ npx vercel dev         # serves the site + /api/actions together
 
 `npm run build` builds the client into `dist/`; `npm run typecheck`
 type-checks client, server and the API function.
+
+## Installable app (PWA)
+
+The live website is also an installable app — same screens, same
+server, same database, all users connected. No separate app data.
+
+- Android (Chrome): open the live link, tap **Install App** on the
+  login screen, or Chrome menu (⋮) → **Install app / Add to Home
+  screen**. The School icon appears on the home screen and opens
+  full-screen like an app.
+- iPhone (Safari): open the live link, tap **Share** → **Add to
+  Home Screen** → **Add**.
+- This is a PWA (installable web app), not a Play Store APK. Updates
+  arrive automatically from the same live website; the service
+  worker caches only static files, never school data or passwords.
