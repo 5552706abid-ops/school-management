@@ -4,7 +4,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
+import { initPwa } from "./pwa";
 import "./theme.css";
+
+// Installable-app layer (service worker + Install App pill on login).
+initPwa();
 
 const queryClient = new QueryClient();
 
