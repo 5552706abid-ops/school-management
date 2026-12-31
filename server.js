@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 
 const PORT = process.env.PORT || 3000;
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
+const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/school-data' : path.join(__dirname, 'data'));
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const COLLECTIONS = ['teachers','students','fees','attendance','staffAttendance','exams','timetable','library','transport','payroll','accounts','homework','inquiries','events','notices','leaves','messages','notifications'];
@@ -27,7 +27,7 @@ async function loadDb(){
   if(process.env.DATABASE_URL){
     let pg;
     try{ pg = require('pg'); }catch(e){ console.error('DATABASE_URL is set but the pg package is not installed. Run: npm install'); process.exit(1); }
-    pgPool = new pg.Pool({connectionString:process.env.DATABASE_URL, ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false}});
+    pgPool = new pg.Pool({max:process.env.VERCEL?1:10,connectionString:process.env.DATABASE_URL, ssl:process.env.PGSSLMODE==='disable'?false:{rejectUnauthorized:false}});
     await pgPool.query('CREATE TABLE IF NOT EXISTS app_state (id INT PRIMARY KEY, data JSONB NOT NULL)');
     const r = await pgPool.query('SELECT data FROM app_state WHERE id=1');
     if(r.rows.length) db = {...defaultDb(), ...r.rows[0].data};
@@ -388,8 +388,11 @@ function loadSample(){
   mk('messages',{fromName:saima.name,fromRole:'Teacher',fromTeacherId:saima.id,toRole:'Admin',subject:'Timetable change request',body:'Please move my Monday period if possible. (Sample)',type:'Request',status:'Pending',at:now()});
 }
 const MIME={'.html':'text/html','.css':'text/css','.js':'text/javascript','.svg':'image/svg+xml','.png':'image/png','.jpg':'image/jpeg','.ico':'image/x-icon','.json':'application/json'};
-const server=http.createServer(async(req,res)=>{
+let dbReady=null;
+function ensureDb(){ if(!dbReady) dbReady=loadDb(); return dbReady; }
+async function handler(req,res){
   try{
+    await ensureDb();
     const url=new URL(req.url,'http://localhost');
     if(url.pathname.startsWith('/api/')) return await handleApi(req,res,url);
     let file=url.pathname==='/'?'index.html':url.pathname.slice(1);
@@ -402,5 +405,11 @@ const server=http.createServer(async(req,res)=>{
     res.writeHead(200,{'Content-Type':MIME[path.extname(full)]||'application/octet-stream','Cache-Control':'no-cache'});
     res.end(fs.readFileSync(full));
   }catch(e){ console.error(e); if(!res.headersSent) sendJson(res,500,{error:e.message||'Server error'}); }
-});
-loadDb().then(()=>server.listen(PORT,()=>console.log('School Management System running on port '+PORT))).catch(e=>{console.error('Failed to start:',e);process.exit(1);});
+}
+const server=http.createServer(handler);
+if(require.main===module){
+  ensureDb().then(()=>server.listen(PORT,()=>console.log('School Management System running on port '+PORT))).catch(e=>{console.error('Failed to start:',e);process.exit(1);});
+}
+module.exports=handler;
+module.exports.handler=handler;
+module.exports.server=server;

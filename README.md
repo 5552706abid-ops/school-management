@@ -204,3 +204,31 @@ HTTPS, and keep the `data` folder (or use `DATABASE_URL`) backed up.
   only ever receives their own class/fees/results/timetable/messages.
 - Change sample/office passwords after setup; disable logins of staff
   who leave (Settings → Office Logins, Teachers → Edit → Login active).
+
+## Deploy on Vercel (free, server-connected)
+
+This package is Vercel-ready: `api/index.js` is the serverless entry and
+`vercel.json` routes every request to it (API + pages + assets), so all
+users (Admin, Principal, teachers on mobile/computer) share one live
+system. No third-party branding/strip on the site.
+
+1. Push these files to a GitHub repository (keep the folder structure):
+   `server.js`, `package.json`, `vercel.json`, `api/index.js`,
+   `public/index.html`, `public/app.js`, `public/styles.css`,
+   `public/favicon.svg` (README/Dockerfile/render.yaml optional).
+2. Create a free Neon database at neon.tech and copy its PostgreSQL
+   connection string. This keeps school data permanent — without it,
+   serverless storage is temporary and data will be lost.
+3. On vercel.com choose **Add New → Project**, import the GitHub repo.
+   Framework preset: **Other**. No build command needed.
+4. In **Environment Variables** add `DATABASE_URL` with the Neon
+   connection string (Production). Never share this value in chat.
+5. Click **Deploy**. Open the `*.vercel.app` address, create the Admin
+   account on first visit, then set school name/logo in Settings and
+   add teachers with their in-charge classes and logins.
+6. Optional: add your own domain later in Vercel → Settings → Domains.
+
+Local run stays the same: `npm install` then `npm start`
+(http://localhost:3000). Netlify note: this layout targets Vercel;
+for Netlify use a Node host (Render/Railway/Hostinger Node) with
+`npm start` and the same `DATABASE_URL`.
