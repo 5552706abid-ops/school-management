@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: school-portal
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      # Optional but strongly recommended on the free plan:
+      # paste your free Neon PostgreSQL connection string here in the
+      # Render dashboard (Environment tab) so data survives restarts.
+      - key: DATABASE_URL
+        sync: false
