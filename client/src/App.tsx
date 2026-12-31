@@ -11189,54 +11189,6 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
       </div>
       <p className="text-sm text-[var(--dim)] mb-4">Everything in the system is controlled from here — school profile, theme, print formats, printers, classes, subjects, fees rules, module on/off and login passwords. Logged in as {role}.</p>
 
-      {role === "Admin" && (
-        <div className="rounded-[2rem] p-6 sm:p-8 mb-8 text-white shadow-lg"
-          style={{ background: `linear-gradient(135deg, ${draft.theme}, var(--gold))` }}>
-          <h3 className="font-display text-xl sm:text-2xl font-extrabold flex items-center gap-2.5">
-            <MonitorDown size={26} />Download .exe / Desktop App
-          </h3>
-          <p className="text-[15px] mt-3 leading-relaxed text-white/95 max-w-3xl">
-            Get this software as a Windows desktop app. The ready <strong>SchoolManagementSystem.exe</strong> cannot
-            be produced inside this online Space, so the download below is the small desktop setup
-            ({DESKTOP_FILE_COUNT} files): unzip it on a Windows PC, put this system&apos;s web address in
-            <code> desktop/config.json</code>, then double-click <code>desktop/build-windows.bat</code> —
-            it creates <strong>SchoolManagementSystem.exe</strong>, which opens the software like a desktop app.
-            Step-by-step instructions are in <code>START-HERE.txt</code> and <code>desktop/README-WINDOWS-EXE.md</code> inside the ZIP.
-          </p>
-          <div className="flex flex-wrap gap-3 mt-5">
-            <button type="button" aria-label="Download exe desktop app setup ZIP"
-              className="inline-flex items-center gap-2 px-6 py-3.5 min-h-12 rounded-2xl bg-white text-[15px] font-extrabold shadow"
-              style={{ color: draft.theme }}
-              onClick={() => {
-                try {
-                  const fileName = downloadDesktopSetup();
-                  flash(`Desktop app setup download started: ${fileName} — unzip on Windows and run desktop/build-windows.bat to create SchoolManagementSystem.exe.`);
-                } catch {
-                  flash("Could not prepare the desktop app ZIP. Please try again.");
-                }
-              }}>
-              <MonitorDown size={19} />Download .exe / Desktop App Setup (ZIP)
-            </button>
-            <button type="button" aria-label="Download full source code ZIP with Windows exe setup"
-              className="inline-flex items-center gap-2 px-6 py-3.5 min-h-12 rounded-2xl bg-white/20 border border-white/50 text-[15px] font-extrabold"
-              onClick={() => {
-                try {
-                  const fileName = downloadSourceCode();
-                  flash(`Source code download started: ${fileName} — Windows .exe setup is in the desktop folder inside.`);
-                } catch {
-                  flash("Could not prepare the source code ZIP. Please try again.");
-                }
-              }}>
-              <Code size={19} />Download Full Source Code (ZIP, {SOURCE_FILE_COUNT} files, about {Math.max(1, Math.round(SOURCE_TOTAL_BYTES / 1024))} KB)
-            </button>
-          </div>
-          <p className="text-xs mt-4 leading-relaxed text-white/85">
-            Downloads contain setup/source only — no school records, no saved settings and no real passwords;
-            default login passwords are replaced with <strong>CHANGE_ME_*</strong> placeholders to set your own. Admin only.
-          </p>
-        </div>
-      )}
-
       {section("School Profile", GraduationCap, (
         <div>
           <div className="grid sm:grid-cols-2 gap-5">
