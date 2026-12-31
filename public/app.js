@@ -37,6 +37,23 @@ async function boot(){
 function initials(name){return String(name||'?').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0].toUpperCase()).join('')||'?';}
 function studentAvatar(st,cls){return st&&st.photo?`<img class="student-photo ${cls||''}" src="${st.photo}" alt="${esc(st.name||'Student')} photo">`:`<span class="student-photo initials ${cls||''}">${esc(initials(st&&st.name))}</span>`;}
 let pendingStudentPhoto='';
+const PHOTOS={
+ building:'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?q=80&w=1800&auto=format&fit=crop',
+ campus:'https://images.unsplash.com/photo-1562774053-701939374585?q=80&w=1800&auto=format&fit=crop',
+ classroom:'https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=1600&auto=format&fit=crop',
+ room:'https://images.unsplash.com/photo-1580582932707-520aed937b7b?q=80&w=1600&auto=format&fit=crop',
+ kids:'https://images.unsplash.com/photo-1427504494785-3a9ca7044f45?q=80&w=1600&auto=format&fit=crop',
+ schoolkids:'https://images.unsplash.com/photo-1577896851231-70ef18881754?q=80&w=1600&auto=format&fit=crop',
+ library:'https://images.unsplash.com/photo-1507842217343-583bb7270b66?q=80&w=1600&auto=format&fit=crop',
+ books:'https://images.unsplash.com/photo-1524995997946-a1c2e315a42f?q=80&w=1600&auto=format&fit=crop',
+ students:'https://images.unsplash.com/photo-1571260899304-425eee4c7efc?q=80&w=1600&auto=format&fit=crop',
+ education:'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=1600&auto=format&fit=crop',
+ study:'https://images.unsplash.com/photo-1588072432836-e10032774350?q=80&w=1600&auto=format&fit=crop'};
+function photoImg(key,cls,alt){return `<img class="${cls||'photo-img'}" src="${PHOTOS[key]||PHOTOS.building}" alt="${esc(alt||'School photo')}" loading="lazy" onerror="this.style.display='none'">`;}
+function avatarStyle(name){const g=[['#0d9488','#d4a017'],['#7c3aed','#f59e0b'],['#2563eb','#06b6d4'],['#9f1239','#f59e0b'],['#15803d','#84cc16'],['#0f766e','#2563eb']];let h=0;for(const ch of String(name||''))h=(h*31+ch.charCodeAt(0))%997;const c=g[h%g.length];return `background:linear-gradient(135deg,${c[0]},${c[1]})`;}
+function rolePill(role){return `<span class="role-pill">${esc(role)}</span>`;}
+function filterTiles(q){q=String(q||'').toLowerCase();document.querySelectorAll('.user-tile').forEach(t=>{t.style.display=t.textContent.toLowerCase().includes(q)?'':'none';});}
+
 function pickUser(username,el){
   document.querySelectorAll('.user-tile').forEach(t=>t.classList.remove('selected'));
   if(el)el.classList.add('selected');
@@ -49,26 +66,28 @@ function renderLogin(info){
   const office=dir.filter(u=>u.role!=='Teacher');
   const teachers=dir.filter(u=>u.role==='Teacher');
   const tile=u=>`<button type="button" class="user-tile" onclick="pickUser('${esc(u.username)}',this)">
-      <span class="avatar">${esc(initials(u.name))}</span>
+      <span class="avatar" style="${avatarStyle(u.name+u.role)}">${esc(initials(u.name))}</span>
       <span class="tile-text"><b>${esc(u.name)}</b>
-      <span class="tile-role">${esc(u.role)}${u.label?' · '+esc(u.label):''}${u.portion?' · '+esc(u.portion)+' Portion':''}</span>
-      <span class="tile-user">@${esc(u.username)}</span></span></button>`;
-  $('#app').innerHTML=`<div class="login-wrap"><div class="login-card">
-    ${info.logo?`<img class="logo" src="${info.logo}" alt="School logo">`:''}
-    <h1>${esc(info.schoolName||'My School')}</h1><p class="sub">${esc(info.tagline||'School Management System')}</p>
+      <span>${rolePill(u.role)}${u.label?` <span class="tile-label">${esc(u.label)}</span>`:''}</span>
+      <span class="tile-user">@${esc(u.username)}${u.portion?' · '+esc(u.portion)+' Portion':''}</span></span></button>`;
+  $('#app').innerHTML=`<div class="login-wrap"><div class="login-split">
+    <div class="login-photo">${photoImg('building','login-photo-img','School building')}<div class="login-photo-text">${info.logo?`<img class="logo" src="${info.logo}" alt="School logo">`:''}<h1>${esc(info.schoolName||'My School')}</h1><p>${esc(info.tagline||'School Management System')}</p></div></div>
+    <div class="login-card">
     <div id="loginError"></div>
     ${setup?`<p style="color:var(--muted)">First-time setup: create your Admin account. You will use this to log in and add teachers, students and other logins.</p>
     <div class="field"><label>School name</label><input id="f_school" placeholder="e.g. Bright Future School"></div>
     <div class="field"><label>Your name</label><input id="f_name" placeholder="Administrator"></div>`
     :`<h2 class="who">Who is signing in?</h2>
-    <p class="who-sub">Click your name, then enter your password. Teachers: your tile shows your in-charge class.</p>
+    <p class="who-sub">Click your name, then enter your password. Teachers: your tile shows your in-charge class, and your dashboard opens for exactly those classes.</p>
+    <p class="who-sub"><b>Your login never expires on this device</b> — you stay signed in until you tap Logout.</p>
+    <div class="field"><input type="search" placeholder="Search by name, username or class (e.g. Class 7)..." oninput="filterTiles(this.value)"></div>
     ${office.length?`<div class="tile-group">Office · ${office.length} user(s)</div><div class="tiles">${office.map(tile).join('')}</div>`:''}
     ${teachers.length?`<div class="tile-group">Teachers · ${teachers.length} user(s)</div><div class="tiles">${teachers.map(tile).join('')}</div>`:''}`}
     <div class="field"><label>Username</label><input id="f_user" autocomplete="username" placeholder="Username"></div>
     <div class="field"><label>Password</label><input id="f_pass" type="password" autocomplete="${setup?'new-password':'current-password'}" placeholder="Password"></div>
     <button class="btn-primary" style="width:100%;padding:14px" onclick="doLogin(${setup})">${setup?'Create Admin Account & Start':'Log In'}</button>
     ${setup?'<p style="color:var(--muted);font-size:13px">Keep this password safe. Teacher and office logins are created later inside Settings and Teachers.</p>':''}
-  </div></div>`;
+  </div></div></div>`;
   $('#f_pass').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin(setup);});
 }
 async function doLogin(setup){
@@ -133,12 +152,12 @@ function renderDashboard(c){
     const pa=S.attendance.filter(a=>a.portion===p&&a.date===today());
     const pp=pa.filter(a=>a.status==='Present'||a.status==='Late').length;
     const pf=S.fees.filter(f=>f.portion===p);
-    return `<div class="card portion-card"><b>${p} Portion</b><div class="lbl">${ps.length} students · ${pt.length} teachers</div>
+    return `<div class="card portion-card">${photoImg(p==='Boys'?'schoolkids':'kids','portion-photo',p+' portion students')}<div class="portion-body"><b>${p} Portion</b><div class="lbl">${ps.length} students · ${pt.length} teachers</div>
       <div class="lbl">Attendance today: ${pa.length?Math.round(pp/pa.length*100)+'%':'not marked'}</div>
       <div class="lbl">Fees collected ${money(pf.reduce((s,f)=>s+Number(f.paid||0),0))}</div>
-      <button class="btn-sm" style="margin-top:8px" onclick="setPortion('${p}')">Open ${p}</button></div>`;
+      <button class="btn-sm" style="margin-top:8px" onclick="setPortion('${p}')">Open ${p}</button></div></div>`;
   }).join('');
-  c.innerHTML=`<div class="hero">${heroScene()}<div class="hero-text"><h3>${esc(S.settings.schoolName)}</h3><p>Boys & Girls portions · ${esc(S.settings.session||'')} · Welcome, ${esc(S.me.name)} (${esc(S.me.role)})</p>
+  c.innerHTML=`<div class="hero">${photoImg('campus','hero-img','School campus')}<div class="hero-text"><h3>${esc(S.settings.schoolName)}</h3><p>Boys & Girls portions · ${esc(S.settings.session||'')} · Welcome, ${esc(S.me.name)} (${esc(S.me.role)})</p>
     <div class="quick">${[['students','Students'],['fees','Fees'],['attendance','Attendance'],['timetable','Timetable'],['messages','Messages'],['reports','Reports']].map(([k,l])=>`<button onclick="go('${k}')">${l}</button>`).join('')}</div></div></div>
     ${S.students.length===0?`<div class="panel"><h3>Getting started</h3><p style="color:var(--muted)">Your system is empty. Add students and teachers, or load sample data to see how everything works (sample data can be removed in one click from Settings).</p>
       <button class="btn-primary" onclick="sampleData('load')">Load Sample Data</button>
@@ -152,6 +171,7 @@ function renderDashboard(c){
       ${statCard(money(pending),'Fees pending')}
     </div>
     <div class="cards">${portionCards}</div>
+    <div class="gallery-strip">${[['classroom','Classrooms'],['library','Library'],['students','Campus Life'],['education','Learning']].map(([k,l])=>`<div class="gallery-item">${photoImg(k,'gallery-img',l)}<span>${l}</span></div>`).join('')}</div>
     <details class="panel"><summary><b>More Insights</b></summary>
       <div class="cards" style="margin-top:16px">${statCard(filtered('library').length,'Library books')}${statCard(filtered('transport').length,'Transport routes')}${statCard(filtered('inquiries').filter(i=>i.status==='New').length,'New admission inquiries')}${statCard(filtered('leaves').filter(l=>l.status==='Pending').length,'Pending leave applications')}${statCard(money(filtered('expenses').reduce((s,e)=>s+Number(e.amount||0),0)),'Total expenses')}${statCard(filtered('events').length,'Calendar events')}</div>
     </details>
@@ -181,6 +201,7 @@ function renderTeacherDashboard(c){
   const pending=fees.reduce((s,f)=>s+Math.max(0,Number(f.total||0)+Number(f.lateFine||0)-Number(f.concession||0)-Number(f.paid||0)),0);
   const periods=(S.timetable||[]).filter(p=>p.day===dayName()).sort((a,b)=>String(a.startTime).localeCompare(String(b.startTime)));
   c.innerHTML=`
+    <div class="hero hero-sm">${photoImg('classroom','hero-img','Classroom')}<div class="hero-text"><h3>Welcome, ${esc(t.name||S.me.name)}</h3><p>Teacher Dashboard · ${esc(S.settings.schoolName)}</p></div></div>
     <div class="panel"><h3>My Attendance Today — ${esc(t.name||S.me.name)} ${t.employeeId?'('+esc(t.employeeId)+')':''}</h3>
       ${mine&&mine.checkIn?`<p>Checked in at <b>${esc(mine.checkIn)}</b> ${pill(mine.status)} ${mine.checkOut?'· Checked out at <b>'+esc(mine.checkOut)+'</b>':''}</p>
         ${mine.checkOut?'':'<button class="btn-primary" onclick="myAttendance(\'checkout\')">Check Out</button>'}`
@@ -310,7 +331,8 @@ function renderModule(c,key){
   let rows=filtered(key);
   if(searchText){const q=searchText.toLowerCase();rows=rows.filter(r=>JSON.stringify(r).toLowerCase().includes(q));}
   const writable=canWrite(key);
-  c.innerHTML=`<div class="panel">
+  const banner={students:'schoolkids',teachers:'classroom',attendance:'kids',staffAttendance:'students',exams:'study',timetable:'room',homework:'books',library:'library',libraryIssues:'books',transport:'campus',fees:'education',payroll:'education',expenses:'books',accounts:'books',notices:'campus',events:'students',messages:'classroom',leaves:'room',inquiries:'building'}[key];
+  c.innerHTML=`${banner?`<div class="module-banner">${photoImg(banner,'module-banner-img',cfg.title)}<span>${esc(cfg.title)}s</span></div>`:''}<div class="panel">
     <div class="toolbar"><input type="search" placeholder="Search..." value="${esc(searchText)}" oninput="searchText=this.value;renderView();const i=document.querySelector('input[type=search]');i.focus();i.setSelectionRange(i.value.length,i.value.length)">
     <span style="color:var(--muted)">${rows.length} record(s)${isTeacher()?'': ' · '+(portion==='All'?'All Portions':portion+' Portion')}</span><span class="spacer"></span>
     <button onclick="exportCsv('${key}')">Export CSV</button>
@@ -520,7 +542,8 @@ function renderTimetable(c){
       <span style="color:var(--muted)">${list.length} period(s) per week</span></div>
       ${ttAdminTable(list)}`;
   }
-  c.innerHTML=`<div class="panel">
+  const banner={students:'schoolkids',teachers:'classroom',attendance:'kids',staffAttendance:'students',exams:'study',timetable:'room',homework:'books',library:'library',libraryIssues:'books',transport:'campus',fees:'education',payroll:'education',expenses:'books',accounts:'books',notices:'campus',events:'students',messages:'classroom',leaves:'room',inquiries:'building'}[key];
+  c.innerHTML=`${banner?`<div class="module-banner">${photoImg(banner,'module-banner-img',cfg.title)}<span>${esc(cfg.title)}s</span></div>`:''}<div class="panel">
     <div class="toolbar">
       <button class="${ttTab==='class'?'btn-primary':''}" onclick="ttTab='class';renderView()">Class-wise</button>
       <button class="${ttTab==='teacher'?'btn-primary':''}" onclick="ttTab='teacher';renderView()">Teacher-wise</button>
@@ -843,7 +866,6 @@ function printDoc(type,id){
 }
 function printRows(pairs){return `<table>${pairs.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td><td>${esc(v==null?'':v)}</td></tr>`).join('')}</table>`;}
 /* ---------- Full-system extras ---------- */
-function heroScene(){return `<svg class="hero-svg" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#fef9c3"/></linearGradient><linearGradient id="bld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient></defs><rect width="800" height="260" fill="url(#sky)"/><circle cx="690" cy="45" r="30" fill="#fde047"/><rect y="205" width="800" height="55" fill="#16a34a"/><rect x="240" y="70" width="320" height="140" fill="url(#bld)" stroke="#94a3b8"/><polygon points="220,72 400,20 580,72" fill="#0f766e"/><rect x="375" y="150" width="50" height="60" fill="#92400e"/>${[0,1,2,3].map(i=>`<rect x="${265+i*70}" y="95" width="42" height="36" fill="#38bdf8" stroke="#fff"/>`).join('')}<circle cx="120" cy="150" r="42" fill="#15803d"/><rect x="114" y="180" width="12" height="35" fill="#92400e"/><circle cx="680" cy="150" r="42" fill="#15803d"/><rect x="674" y="180" width="12" height="35" fill="#92400e"/></svg>`;}
 async function markAllPresent(){
   const students=filtered('students');const [p,cls,sec]=(attClass||'').split('|');
   const list=students.filter(s=>s.portion===p&&s.className===cls&&(s.section||'A')===sec);
