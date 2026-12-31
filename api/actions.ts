@@ -4,10 +4,10 @@
    A successful login action sets the HttpOnly session cookie that
    unlocks record reads/writes (see server/src/session.ts). */
 import { ZodError } from "zod";
-import { Actions, makeCtx, type ActionDef } from "../server/src/actions";
+import { Actions, makeCtx, type ActionDef } from "../server/src/actions.js";
 import type { z } from "zod";
-import { ensureTables } from "../server/src/db";
-import { makeSessionCookie, readSession } from "../server/src/session";
+import { ensureTables } from "../server/src/db.js";
+import { makeSessionCookie, readSession } from "../server/src/session.js";
 
 const LOGIN_ACTIONS = new Set(["login", "teacherLogin", "unifiedLogin"]);
 
