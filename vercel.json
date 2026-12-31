@@ -1,5 +1,1 @@
-{
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [{ "source": "/(.*)", "destination": "/api/index.js" }],
-  "functions": { "api/index.js": { "includeFiles": "public/**" } }
-}
+{"$schema":"https://openapi.vercel.sh/vercel.json","buildCommand":"npm run build","framework":"vite","functions":{"api/actions.ts":{"maxDuration":60}},"outputDirectory":"dist","rewrites":[{"destination":"/index.html","source":"/((?!api/).*)"}]}
