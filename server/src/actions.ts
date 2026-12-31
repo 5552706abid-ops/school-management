@@ -11,8 +11,8 @@
    ===================================================================== */
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db as neonDb, type Db } from "./db";
-import * as schema from "./schema";
+import { db as neonDb, type Db } from "./db.js";
+import * as schema from "./schema.js";
 
 export type Ctx = {
   viewer: { authenticated: boolean; isOwner: boolean } | null;
