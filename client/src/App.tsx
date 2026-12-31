@@ -530,7 +530,13 @@ function logoFor(settings: Record<string, string>, portion?: string): string {
   const key = normalizePortion(portion);
   const specific = key === "girls" ? settings.logoGirls
     : key === "boys" ? settings.logoBoys : "";
-  return (specific || settings.schoolLogo || "").trim() || "/icons/school-logo.png";
+  const uploaded = (specific || settings.schoolLogo || "").trim();
+  /* No default/building logo: only a logo uploaded in Settings shows. */
+  return uploaded === "/icons/school-logo.png" ? "" : uploaded;
+}
+function schoolInitials(settings: Record<string, string>): string {
+  const words = (settings.schoolName || "School").trim().split(/\s+/).filter(Boolean);
+  return (words.slice(0, 2).map((w) => w[0]).join("") || "S").toUpperCase();
 }
 function SchoolLogo({ settings, portion, className = "w-11 h-11", iconSize = 24 }: {
   settings: Record<string, string>; portion?: string; className?: string; iconSize?: number;
@@ -544,8 +550,8 @@ function SchoolLogo({ settings, portion, className = "w-11 h-11", iconSize = 24 
     );
   }
   return (
-    <span className={`${className} rounded-2xl grid place-items-center text-white shrink-0`} style={{ background: settings.theme }}>
-      <GraduationCap size={iconSize} />
+    <span aria-label={`${settings.schoolName || "School"} initials`} className={`${className} rounded-2xl grid place-items-center text-white font-display font-extrabold shrink-0`} style={{ background: settings.theme, fontSize: Math.max(13, Math.round(iconSize * 0.72)) }}>
+      {schoolInitials(settings)}
     </span>
   );
 }
@@ -11092,22 +11098,22 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
         <p className="text-sm font-extrabold mb-2">{label}</p>
         <div className="flex items-center gap-3">
           {value ? (
-            <span className="w-16 h-16 rounded-2xl bg-white border border-[var(--border)] grid place-items-center overflow-hidden shrink-0">
+            <span className="w-20 h-20 rounded-2xl bg-white border border-[var(--border)] grid place-items-center overflow-hidden shrink-0">
               <img src={value} alt={`${label} preview`} className="w-full h-full object-contain p-1" />
             </span>
           ) : (
-            <span className="w-16 h-16 rounded-2xl grid place-items-center text-white shrink-0" style={{ background: draft.theme }}>
-              <GraduationCap size={30} />
+            <span aria-label="School initials placeholder" className="w-20 h-20 rounded-2xl grid place-items-center text-white font-display text-2xl font-extrabold shrink-0" style={{ background: draft.theme }}>
+              {schoolInitials(draft)}
             </span>
           )}
           <div className="min-w-0">
             <p className="text-xs text-[var(--dim)] mb-2">
-              {value ? "Logo uploaded. Preview shown here." : fallbackNote ?? "No logo yet — the default icon is shown."}
+              {value ? "Logo uploaded. Preview shown here." : fallbackNote ?? "No logo yet — school initials are shown. Add your logo here."}
             </p>
-            <div className="flex flex-wrap gap-1.5">
-              <label className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-white text-xs font-extrabold ${canEditLogo && !busy ? "cursor-pointer" : "opacity-50"}`}
+            <div className="flex flex-wrap gap-2">
+              <label className={`inline-flex items-center gap-2 px-5 py-3 rounded-xl text-white text-sm font-extrabold shadow-sm ${canEditLogo && !busy ? "cursor-pointer" : "opacity-50"}`}
                 style={{ background: draft.theme }}>
-                <Plus size={14} />{value ? "Replace Logo" : "Upload Logo"}
+                <Plus size={17} />{value ? "Change Logo" : "Add Logo / Upload Logo"}
                 <input aria-label={`Upload ${label}`} type="file" accept="image/png,image/jpeg,image/webp"
                   className="hidden" disabled={!canEditLogo || busy}
                   onChange={(e) => {
@@ -11119,8 +11125,8 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
               {value && (
                 <button type="button" disabled={!canEditLogo || busy} aria-label={`Remove ${label}`}
                   onClick={() => void persistLogo(key, "", label)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-300 text-red-600 text-xs font-extrabold disabled:opacity-50">
-                  <Trash2 size={14} />Remove
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl border border-red-300 text-red-600 text-sm font-extrabold disabled:opacity-50">
+                  <Trash2 size={16} />Remove Logo
                 </button>
               )}
             </div>
