@@ -322,20 +322,11 @@ function leaveCoversDate(leave: Rec, date: string): boolean {
     && leave.d.fromDate <= date && date <= leave.d.toDate);
 }
 
-/* ---------- Branch coordinators ----------
-   Matric branch = senior classes, Junior branch = junior classes
-   (both lists editable in Settings), Female branch = Girls portion. */
-function branchClassesFor(role: string, settings: Record<string, string>): string[] | null {
-  const parse = (v: string | undefined, fallback: string) =>
-    (v || fallback).split(",").map((x) => x.trim()).filter(Boolean);
-  if (role === "Coordinator Matric Branch") {
-    return parse(settings.matricClasses, "Class 9, Class 10, Class 11, Class 12");
-  }
-  if (role === "Coordinator Junior Branch") {
-    return parse(settings.juniorClasses,
-      "Nursery, KG, Class 1, Class 2, Class 3, Class 4, Class 5, Class 6, Class 7, Class 8");
-  }
-  return null; // Female branch is portion-scoped, all classes
+/* ---------- Coordinator ----------
+   One Coordinator role only. The Coordinator sees both portions
+   unless Admin assigns one portion in Users. */
+function branchClassesFor(_role: string, _settings: Record<string, string>): string[] | null {
+  return null;
 }
 
 /* ---------- Working days, staff month report & salary deduction ----------
@@ -485,7 +476,7 @@ function feeStatusOf(d: Record<string, string>): string {
 }
 // Office usernames in the single unified login — a teacher account
 // may not take one of these.
-const RESERVED_USERNAMES = new Set(["admin", "principal", "viceprincipal", "headteacher", "coord.matric", "coord.junior", "coord.female", "accountant", "reception", "teacher"]);
+const RESERVED_USERNAMES = new Set(["admin", "principal", "viceprincipal", "coordinator", "headteacher", "coord.matric", "coord.junior", "coord.female", "accountant", "reception", "teacher"]);
 function suggestUsername(name: string, taken: Set<string>): string {
   const words = name.replace(/^(sir|miss|mr|mrs|ms|qari|ustadha|ustadh|dr)\.?\s+/i, "")
     .toLowerCase().replace(/[^a-z\s]/g, " ").split(/\s+/).filter(Boolean);
@@ -526,8 +517,7 @@ function inChargeTileLabel(entry: string): string {
 }
 const OFFICE_ROLE_COLORS: Record<string, string> = {
   Admin: "#065f46", Principal: "#7c3aed", "Vice Principal": "#9333ea",
-  "Head Teacher": "#0f766e", "Coordinator Matric Branch": "#1d4ed8",
-  "Coordinator Junior Branch": "#0284c7", "Coordinator Female Branch": "#be185d",
+  Coordinator: "#1d4ed8",
   Accountant: "#b45309", Reception: "#0369a1",
 };
 
@@ -730,7 +720,7 @@ const MODULES: ModuleCfg[] = [
       { key: "loginPassword", label: "Login Password", type: "teacherPassword" },
       { key: "loginActive", label: "Login Active", type: "select", options: ["Yes", "No"] },
       { key: "address", label: "Address", type: "textarea" },
-      { key: "designation", label: "Designation", type: "select", options: ["Teacher", "Senior Teacher", "Head Teacher", "Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch", "Vice Principal", "Principal", "Accountant", "Clerk", "Librarian", "Driver", "Guard", "Peon", "Other Staff"] },
+      { key: "designation", label: "Designation", type: "select", options: ["Teacher", "Senior Teacher", "Coordinator", "Vice Principal", "Principal", "Accountant", "Clerk", "Librarian", "Driver", "Guard", "Peon", "Other Staff"] },
       { key: "department", label: "Department" }, { key: "cnic", label: "CNIC No" },
       { key: "documentExpiry", label: "Document / CNIC Expiry", type: "date" },
       { key: "contractExpiry", label: "Contract Expiry", type: "date" },
@@ -947,18 +937,15 @@ MODULES.forEach((m) => {
 });
 
 /* ---------- Roles ----------
-   Admin • Principal • Vice Principal • Head Teacher (creates/assigns
-   every role from Users) • Coordinator Matric Branch (senior classes)
-   • Coordinator Junior Branch (junior classes) • Coordinator Female
-   Branch (Girls portion) • Accountant • Reception • Teacher (own
+   Admin (creates/assigns every role from Users) • Principal •
+   Vice Principal • Coordinator (both portions, or one portion
+   assigned in Users) • Accountant • Reception • Teacher (own
    account). Salaries/Payroll is Principal-only until the Principal
    approves and forwards it to the Accountant — enforced again when
    records are scoped, whatever the permission matrix says. */
-const COORDINATOR_ROLES = [
-  "Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch",
-];
+const COORDINATOR_ROLES = ["Coordinator"];
 const OFFICE_ROLE_LIST = [
-  "Admin", "Principal", "Vice Principal", "Head Teacher",
+  "Admin", "Principal", "Vice Principal",
   ...COORDINATOR_ROLES, "Accountant", "Reception",
 ];
 const COORDINATOR_MODULES = [
@@ -970,10 +957,7 @@ const ROLES: Record<string, { password: string; modules: string[]; desc: string 
   Admin: { password: "admin123", modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key).filter((k) => k !== "payroll"), "reports", "activity", "trash", "settings"], desc: "Full control (salaries stay with the Principal)" },
   Principal: { password: "principal123", modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key), "reports", "activity"], desc: "All modules, staff attendance, salary approval and reports" },
   "Vice Principal": { password: "viceprincipal123", modules: ["dashboard", "alerts", "messages", "students", "teachers", "fees", "attendance", "exams", "timetable", "library", "transport", "events", "notices", "leaves", "staffAttendance", "homework", "inquiries", "expenses", "reports", "activity"], desc: "Supports the Principal — staff attendance and expenses report" },
-  "Head Teacher": { password: "headteacher123", modules: ["dashboard", "alerts", "messages", "students", "teachers", "attendance", "exams", "timetable", "library", "homework", "events", "notices", "leaves", "staffAttendance", "inquiries", "reports", "users"], desc: "Creates and assigns all roles and users" },
-  "Coordinator Matric Branch": { password: "matric123", modules: COORDINATOR_MODULES, desc: "Matric branch only (senior classes)" },
-  "Coordinator Junior Branch": { password: "junior123", modules: COORDINATOR_MODULES, desc: "Junior branch only (junior classes)" },
-  "Coordinator Female Branch": { password: "female123", modules: COORDINATOR_MODULES, desc: "Female branch only (Girls portion)" },
+  Coordinator: { password: "coordinator123", modules: COORDINATOR_MODULES, desc: "Both portions, or one portion assigned by Admin in Users" },
   Teacher: { password: "teacher123", modules: ["dashboard", "alerts", "messages", "students", "fees", "attendance", "exams", "timetable", "library", "homework", "events", "notices", "leaves", "staffAttendance"], desc: "Own in-charge class fees, attendance and teaching-class results" },
   Accountant: { password: "accounts123", modules: ["dashboard", "alerts", "messages", "students", "fees", "payroll", "accounts", "expenses", "reports"], desc: "Fee challans, approved salaries, expenses, finance reports and teacher messages" },
   Reception: { password: "reception123", modules: ["dashboard", "alerts", "messages", "students", "fees", "transport", "library", "inquiries", "notices", "events", "leaves"], desc: "Admissions, fees, front desk and teacher messages" },
@@ -1009,8 +993,6 @@ const DEFAULT_SETTINGS: Record<string, string> = {
   teacherFeeCollect: "off", teacherMarksEntry: "on",
   timetableConflict: "block",
   selfAttendance: "on", checkOutRequired: "off", lateGraceMinutes: "10",
-  matricClasses: "Class 9, Class 10, Class 11, Class 12",
-  juniorClasses: "Nursery, KG, Class 1, Class 2, Class 3, Class 4, Class 5, Class 6, Class 7, Class 8",
   feeDueDay: "10", holidayDates: "",
   printers: "[]", printerDefaults: "{}",
   modulesVersion: "2",
@@ -2390,10 +2372,17 @@ export function App() {
     refetchOnReconnect: true, refetchOnWindowFocus: true,
     refetchInterval: (query) => (query.state.status === "error" ? 5000 : 20000),
   });
-  const [role, setRole] = useState<string>(() => persistGet("school-role") ?? "");
+  const [role, setRole] = useState<string>(() => {
+    const saved = persistGet("school-role") ?? "";
+    // Legacy roles: three branch Coordinators became one Coordinator;
+    // Head Teacher was removed, so that session signs out cleanly.
+    if (["Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch"].includes(saved)) return "Coordinator";
+    if (saved === "Head Teacher") return "";
+    return saved;
+  });
   const [userName, setUserName] = useState<string>(() => persistGet("school-user-name") ?? "");
-  // Branch/portion assigned to this office user by Head Teacher/Admin
-  // (e.g. Coordinator Female Branch -> girls). Empty = role default.
+  // Portion assigned to this office user by Admin in Users
+  // (e.g. Coordinator -> girls). Empty = both portions.
   const [userPortion, setUserPortion] = useState<string>(() => persistGet("school-user-portion") ?? "");
   // ONE login for everyone, shown as user tiles: click your tile
   // (Admin/Principal/… or your teacher tile with your in-charge
@@ -2518,8 +2507,22 @@ export function App() {
     try {
       const matrix = JSON.parse(merged.rolePermissions || "{}") as Record<string, string[]>;
       Object.keys(matrix).forEach((r) => { matrix[r] = (matrix[r] ?? []).filter((k) => k !== "inventory"); });
+      // Legacy roles: merge branch-Coordinator permissions into the
+      // single Coordinator role and drop Head Teacher.
+      const legacyCoords = ["Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch"];
+      const mergedCoord = Array.from(new Set(legacyCoords.flatMap((r) => matrix[r] ?? [])));
+      if (mergedCoord.length && !matrix.Coordinator) matrix.Coordinator = mergedCoord;
+      legacyCoords.forEach((r) => delete matrix[r]);
+      delete matrix["Head Teacher"];
       merged.rolePermissions = JSON.stringify(matrix);
     } catch { merged.rolePermissions = "{}"; }
+    try {
+      const rp = JSON.parse(merged.rolePortions || "{}") as Record<string, string[]>;
+      ["Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch", "Head Teacher"].forEach((r) => delete rp[r]);
+      merged.rolePortions = JSON.stringify(rp);
+    } catch { merged.rolePortions = "{}"; }
+    delete merged.matricClasses;
+    delete merged.juniorClasses;
     delete merged.portionIslamicName;
     delete merged.portionIslamicEnabled;
     delete merged.logoIslamic;
@@ -2576,7 +2579,7 @@ export function App() {
   // and Results (teaching classes) sections, strictly scoped below.
   const allowedRaw = isIndividualTeacher
     ? Array.from(new Set([...allowedBase, "fees", "exams", "messages", "timetable"]))
-    : role === "Admin" || role === "Head Teacher"
+     : role === "Admin"
       ? Array.from(new Set([...allowedBase, "messages", "users"]))
       : OFFICE_ROLE_LIST.includes(role)
         ? Array.from(new Set([...allowedBase, "messages"]))
@@ -2584,11 +2587,11 @@ export function App() {
   /* Hard rules that even the permission matrix cannot override:
      salaries are Principal-only until approved for the Accountant;
      expenses are run by the Accountant (Principal/Vice Principal/Admin
-     view the report); Users is Head Teacher + Admin only. */
+     view the report); Users is Admin only. */
   const allowed = allowedRaw.filter((k) => {
     if (k === "payroll") return role === "Principal" || role === "Accountant";
     if (k === "expenses") return ["Accountant", "Principal", "Vice Principal", "Admin"].includes(role);
-    if (k === "users") return role === "Admin" || role === "Head Teacher";
+    if (k === "users") return role === "Admin";
     return true;
   });
 
@@ -2607,12 +2610,8 @@ export function App() {
       return own && base.includes(own) ? [own] : base.slice(0, 1);
     }
     if (!role || role === "Admin") return base;
-    // Branch coordinators stay inside their branch: Female = Girls
-    // portion; an assigned portion (set by Head Teacher in Users)
-    // limits Matric/Junior coordinators to that wing.
-    if (role === "Coordinator Female Branch") {
-      return base.includes("girls") ? ["girls"] : base.slice(0, 1);
-    }
+    // The single Coordinator sees both portions unless Admin
+    // assigned one portion in Users.
     const assigned = normalizePortion(userPortion);
     if (COORDINATOR_ROLES.includes(role) && assigned && base.includes(assigned)) {
       return [assigned];
@@ -2689,10 +2688,8 @@ export function App() {
   // `records` is portion-scoped (and teacher-scoped for individual
   // teachers): dashboard, modules, alerts, reports and search all read
   // it, so switching portion / signing in separates everything.
-  /* Branch scope: Matric/Junior coordinators only see their branch
-     classes (students, fees, attendance, exams, timetable, homework,
-     inquiries and class events). Records without a class (teachers,
-     notices, library…) stay visible inside their allowed portions. */
+  /* Coordinator scope is portion-based (both portions, or the one
+     portion Admin assigned in Users) — no branch-class restriction. */
   const branchClasses = branchClassesFor(role, settings);
   const branchScope = (r: Rec): boolean => {
     if (!branchClasses) return true;
@@ -2773,14 +2770,14 @@ export function App() {
      Admin/Principal see every teacher. Other roles see none. */
   const isOffice = role === "Admin" || role === "Principal";
   /* Everyone stays connected, each inside their allowed scope:
-     Admin, Principal, Vice Principal, Head Teacher and Coordinators
+     Admin, Principal, Vice Principal and Coordinator
      share the full teacher inbox (portion-restricted roles only see
      their own portion's threads). Accountant and Reception can message
      teachers and see only the threads they started (with replies) —
      teacher requests to Admin/Principal stay private to leadership.
      A teacher only ever sees their own thread/notifications. */
   const fullInbox = isOffice || role === "Vice Principal"
-    || role === "Head Teacher" || COORDINATOR_ROLES.includes(role);
+    || COORDINATOR_ROLES.includes(role);
   const limitedInbox = role === "Accountant" || role === "Reception";
   const canMessageTeachers = fullInbox || limitedInbox;
   const myThreadIds = new Set(schoolRecords
@@ -3378,12 +3375,9 @@ export function App() {
       .map((r) => ({
         id: `default-${r}`, name: r,
         username: r === "Vice Principal" ? "viceprincipal"
-          : r === "Head Teacher" ? "headteacher"
-          : r === "Coordinator Matric Branch" ? "coord.matric"
-          : r === "Coordinator Junior Branch" ? "coord.junior"
-          : r === "Coordinator Female Branch" ? "coord.female"
+          : r === "Coordinator" ? "coordinator"
           : r.toLowerCase(),
-        role: r, portion: r === "Coordinator Female Branch" ? "girls" : "",
+        role: r, portion: "",
         active: true, isDefault: true,
       }));
     const teacherTiles = (directoryQ.data?.teachers ?? schoolRecords
@@ -4574,7 +4568,7 @@ export function App() {
             </section>
           )}
 
-          {view === "users" && (role === "Admin" || role === "Head Teacher") && (
+          {view === "users" && role === "Admin" && (
             <OfficeUsersPanel settings={settings} busy={busy} setBusy={setBusy}
               flash={flash} invalidate={invalidate}
               teachers={schoolRecords.filter((r) => r.module === "teachers")}
@@ -8336,7 +8330,7 @@ function OfficeUsersPanel(props: {
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingDefault, setEditingDefault] = useState(false);
-  const [form, setForm] = useState({ name: "", username: "", role: "Coordinator Matric Branch", portion: "", active: "Yes", password: "" });
+  const [form, setForm] = useState({ name: "", username: "", role: "Coordinator", portion: "", active: "Yes", password: "" });
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState("");
   const [confirmDeleteId, setConfirmDeleteId] = useState("");
@@ -8345,7 +8339,7 @@ function OfficeUsersPanel(props: {
     && t.d.loginActive !== "No" && t.d.status !== "Left");
   const openAdd = () => {
     setEditingId(null); setEditingDefault(false);
-    setForm({ name: "", username: "", role: "Coordinator Matric Branch", portion: "", active: "Yes", password: "" });
+    setForm({ name: "", username: "", role: "Coordinator", portion: "", active: "Yes", password: "" });
     setShowPassword(false); setFormError(""); setFormOpen(true);
   };
   const openEdit = (u: (typeof users)[number]) => {
@@ -8372,10 +8366,9 @@ function OfficeUsersPanel(props: {
     try {
       await api.saveOfficeUser({
         id: editingId, name: form.name.trim(), username: form.username.trim(),
-        role: form.role as "Admin" | "Principal" | "Vice Principal" | "Head Teacher"
-          | "Coordinator Matric Branch" | "Coordinator Junior Branch"
-          | "Coordinator Female Branch" | "Accountant" | "Reception",
-        portion: (form.role === "Coordinator Female Branch" ? "girls" : form.portion) as
+        role: form.role as "Admin" | "Principal" | "Vice Principal"
+          | "Coordinator" | "Accountant" | "Reception",
+        portion: form.portion as
           "" | "boys" | "girls" | "shared",
         active: form.active === "Yes", password: form.password,
       });
@@ -8403,12 +8396,11 @@ function OfficeUsersPanel(props: {
         </button>
       </div>
       <p className="text-sm text-[var(--dim)] mb-4 leading-relaxed">
-        The Head Teacher creates and assigns every role here: Admin, Principal, Vice Principal,
-        Head Teacher, Coordinator Matric Branch, Coordinator Junior Branch, Coordinator Female
-        Branch, Accountant and Reception — with branch/portion, username and password. Every active
+        Admin creates and assigns every role here: Admin, Principal, Vice Principal,
+        Coordinator, Accountant and Reception — with portion, username and password. Every active
         user automatically appears as a tile on the login screen with their role label — click the
-        name, enter the password, and that role&apos;s dashboard opens. Coordinators only see their
-        own branch. Teachers are added from Teachers → Add Teacher with their
+        name, enter the password, and that role&apos;s dashboard opens. The Coordinator sees both
+        portions unless you assign one portion. Teachers are added from Teachers → Add Teacher with their
         in-charge class (for example Class 7 In-charge); their tile then appears on the login
         screen automatically too.
       </p>
@@ -8444,10 +8436,9 @@ function OfficeUsersPanel(props: {
               </select>
               <span className="block mt-1 font-semibold">{ROLES[form.role]?.desc}</span>
             </label>
-            <label className="text-xs font-bold text-[var(--dim)]">Branch / Portion
-              <select aria-label="Office user branch portion" className={panelInput + " w-full mt-1"}
-                value={form.role === "Coordinator Female Branch" ? "girls" : form.portion}
-                disabled={form.role === "Coordinator Female Branch"}
+            <label className="text-xs font-bold text-[var(--dim)]">Portion
+              <select aria-label="Office user portion" className={panelInput + " w-full mt-1"}
+                value={form.portion}
                 onChange={(e) => setForm({ ...form, portion: e.target.value })}>
                 <option value="">All Portions (role default)</option>
                 {PORTIONS.map((x) => (
@@ -8456,13 +8447,7 @@ function OfficeUsersPanel(props: {
                 <option value="shared">Shared (All Portions)</option>
               </select>
               <span className="block mt-1 font-semibold">
-                {form.role === "Coordinator Female Branch"
-                  ? "Female branch is always the Girls portion."
-                  : form.role === "Coordinator Matric Branch"
-                    ? `Matric branch classes: ${settings.matricClasses || "Class 9, Class 10, Class 11, Class 12"} (editable in Settings). Pick a portion to limit this coordinator to one wing.`
-                    : form.role === "Coordinator Junior Branch"
-                      ? `Junior branch classes: ${settings.juniorClasses || "Nursery to Class 8"} (editable in Settings). Pick a portion to limit this coordinator to one wing.`
-                      : "Optional: limit this user to one portion/wing."}
+                {form.role === "Coordinator" ? "Coordinator sees both portions, or pick one portion to limit them to that wing." : "Optional: limit this user to one portion/wing."}
               </span>
             </label>
             <label className="text-xs font-bold text-[var(--dim)]">Login Active
@@ -8504,7 +8489,7 @@ function OfficeUsersPanel(props: {
       )}
 
       <h3 className="font-display font-extrabold text-base flex items-center gap-2 mb-2.5">
-        <ShieldCheck size={18} style={{ color: settings.theme }} />Office Users — All Roles (Head Teacher assigns)
+        <ShieldCheck size={18} style={{ color: settings.theme }} />Office Users — All Roles (Admin assigns)
       </h3>
       {usersQ.isPending ? (
         <p className="text-sm text-[var(--dim)] mb-5">Loading users…</p>
@@ -8648,7 +8633,7 @@ function MessagesPanel(props: {
   go: (v: string, s?: string) => void;
 }) {
   const { settings } = props;
-  const isOffice = ["Admin", "Principal", "Vice Principal", "Head Teacher",
+  const isOffice = ["Admin", "Principal", "Vice Principal",
     ...COORDINATOR_ROLES, "Accountant", "Reception"].includes(props.role);
   const isLimitedOffice = props.role === "Accountant" || props.role === "Reception";
   const [filter, setFilter] = useState("All");
@@ -11833,20 +11818,18 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
       {section("Login Users & Passwords", ShieldCheck, (
         <div className="grid sm:grid-cols-2 gap-5">
           <p className="text-xs text-[var(--dim)] sm:col-span-2 leading-relaxed">
-            The login screen shows user tiles — Admin, Principal, Vice Principal, Head Teacher,
-            Coordinator Matric Branch, Coordinator Junior Branch, Coordinator Female Branch,
+            The login screen shows user tiles — Admin, Principal, Vice Principal, Coordinator,
             Accountant, Reception, and Teachers with their in-charge class. The
-            <strong className="text-[var(--text)]"> Head Teacher </strong> (and Admin) creates and
+            <strong className="text-[var(--text)]"> Admin </strong> creates and
             assigns every role from <strong className="text-[var(--text)]">Users</strong> in the
-            sidebar — role, branch/portion, username and password; new users appear on the login
+            sidebar — role, portion, username and password; new users appear on the login
             screen automatically with their role label. The fields below only change the default
             office passwords.
           </p>
           {Object.keys(ROLES).filter((r) => r !== "Teacher").map((r) => (
             <label key={r} className="text-xs font-bold text-[var(--dim)]">{r} Password (username: {({
               Admin: "admin", Principal: "principal", "Vice Principal": "viceprincipal",
-              "Head Teacher": "headteacher", "Coordinator Matric Branch": "coord.matric",
-              "Coordinator Junior Branch": "coord.junior", "Coordinator Female Branch": "coord.female",
+              Coordinator: "coordinator",
               Accountant: "accountant", Reception: "reception",
             } as Record<string, string>)[r] ?? r.toLowerCase()})
               <input aria-label={`${r} password`} type="text" placeholder="Leave blank to keep current" className={inputCls} value={users[r] ?? ""}
@@ -11970,7 +11953,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
               classes automatically. Press Save All Settings after changing these toggles.
             </p>
           </div>
-          <p className="text-xs text-[var(--dim)] sm:col-span-2">Roles: Head Teacher creates/assigns all roles (Users) • Admin (full control except salaries) • Principal (all modules, staff attendance portal, salaries approval) • Vice Principal (academics + staff attendance + expenses view) • Coordinator Matric Branch (senior classes) • Coordinator Junior Branch (junior classes) • Coordinator Female Branch (Girls portion) • Teacher (own account, only in-charge classes) • Accountant (fee challans, approved salaries, expenses) • Reception (students, fees, transport, library). Salaries stay only with the Principal until approved and forwarded to the Accountant — this cannot be granted to other roles here.</p>
+          <p className="text-xs text-[var(--dim)] sm:col-span-2">Roles: Admin creates/assigns all roles (Users, full control except salaries) • Principal (all modules, staff attendance portal, salaries approval) • Vice Principal (academics + staff attendance + expenses view) • Coordinator (both portions, or one portion assigned in Users) • Teacher (own account, only in-charge classes) • Accountant (fee challans, approved salaries, expenses) • Reception (students, fees, transport, library). Salaries stay only with the Principal until approved and forwarded to the Accountant — this cannot be granted to other roles here.</p>
         </div>
       ))}
 
@@ -12013,20 +11996,9 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
         </div>
       ))}
 
-      {section("Branches & Fee Challan", Layers, (
+      {section("Fee Challan & Holidays", Layers, (
         <div className="grid sm:grid-cols-2 gap-5">
-          <label className="text-xs font-bold text-[var(--dim)]">Matric Branch Classes (Coordinator Matric Branch)
-            <input aria-label="Matric branch classes" className={inputCls}
-              value={draft.matricClasses ?? ""} onChange={(e) => set("matricClasses", e.target.value)}
-              placeholder="Class 9, Class 10, Class 11, Class 12" /></label>
-          <label className="text-xs font-bold text-[var(--dim)]">Junior Branch Classes (Coordinator Junior Branch)
-            <input aria-label="Junior branch classes" className={inputCls}
-              value={draft.juniorClasses ?? ""} onChange={(e) => set("juniorClasses", e.target.value)}
-              placeholder="Nursery, KG, Class 1, ..." /></label>
-          <p className="text-xs text-[var(--dim)] sm:col-span-2">
-            Coordinators see and manage only their branch: Matric = the senior classes above,
-            Junior = the junior classes above, Female Branch = the Girls portion.
-          </p>
+
           {field("feeDueDay", "Fee Challan Due Day of Month (1-28)", "number")}
           <label className="text-xs font-bold text-[var(--dim)]">Holiday Dates (off days, YYYY-MM-DD comma separated)
             <input aria-label="Holiday dates" className={inputCls}
