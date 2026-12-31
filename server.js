@@ -8,10 +8,12 @@ const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || (process.env.VERCEL ? '/tmp/school-data' : path.join(__dirname, 'data'));
 const DB_FILE = path.join(DATA_DIR, 'db.json');
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const COLLECTIONS = ['teachers','students','fees','attendance','staffAttendance','exams','timetable','library','transport','payroll','accounts','homework','inquiries','events','notices','leaves','messages','notifications'];
+const COLLECTIONS = ['teachers','students','fees','attendance','staffAttendance','exams','timetable','library','libraryIssues','transport','payroll','expenses','accounts','homework','inquiries','events','notices','leaves','messages','notifications'];
+const ROLES=['Admin','Principal','Vice Principal','Head Teacher','Coordinator Matric Branch','Coordinator Junior Branch','Coordinator Female Branch','Accountant','Reception','Teacher'];
+const LEADERSHIP=['Admin','Principal','Vice Principal','Head Teacher'];
 const PORTIONS = ['Boys','Girls'];
 
-function defaultDb(){return {settings:{schoolName:'School Portal',tagline:'School Management System',logo:'',theme:'#0d9488',empPrefix:'EMP',empStart:1,schoolStart:'08:00',graceMinutes:10,printFormat:1,printFormats:{challan:1,reportcard:1,idcard:1,salary:1,reports:1},printerName:'',paperSize:'A4',printerCopies:1,classes:['Class 1','Class 2','Class 3','Class 4','Class 5','Class 6','Class 7','Class 8','Class 9','Class 10'],subjects:['English','Urdu','Mathematics','Science','Islamiyat','Computer','Social Studies']},users:[],sessions:[],counters:{employee:0},audit:[],...Object.fromEntries(COLLECTIONS.map(c=>[c,[]]))};}
+function defaultDb(){return {settings:{schoolName:'School Portal',tagline:'School Management System',logo:'',theme:'#0d9488',empPrefix:'EMP',empStart:1,schoolStart:'08:00',graceMinutes:10,printFormat:1,printFormats:{challan:1,reportcard:1,idcard:1,salary:1,reports:1},printerName:'',paperSize:'A4',printerCopies:1,themeName:'Emerald Gold',darkMode:false,holidays:[],moduleToggles:{},session:'2026-27',idCardTagline:'',idCardValidity:'',classes:['Nursery','KG','Class 1','Class 2','Class 3','Class 4','Class 5','Class 6','Class 7','Class 8','Class 9','Class 10','Class 11','Class 12'],subjects:['English','Urdu','Mathematics','Science','Islamiyat','Computer','Social Studies']},users:[],sessions:[],counters:{employee:0},audit:[],...Object.fromEntries(COLLECTIONS.map(c=>[c,[]]))};}
 let db = defaultDb();
 function normPortion(p){return p==='Islamic'?'Unassigned':p;}
 function normalizePortions(){
@@ -77,13 +79,30 @@ function teacherScopes(t){
   for(const p of db.timetable) if(p.teacherId===t.id) teaching.push({key:classKey(p.portion,p.className,p.section),subject:p.subject||''});
   return {incharge:new Set(incharge),teaching};
 }
+function branchScope(user){
+  if(user.role==='Coordinator Female Branch')return{portion:'Girls'};
+  if(user.role==='Coordinator Matric Branch')return{classes:['Class 9','Class 10','Class 11','Class 12']};
+  if(user.role==='Coordinator Junior Branch')return{classes:['Nursery','KG','Class 1','Class 2','Class 3','Class 4','Class 5','Class 6','Class 7','Class 8']};
+  return null;
+}
+function branchRecord(user,r){
+  const b=branchScope(user); if(!b||!r)return true;
+  if(b.portion)return !r.portion||r.portion==='All'||r.portion===b.portion;
+  if(b.classes)return !r.className||b.classes.includes(r.className);
+  return true;
+}
 function scopedState(user){
   const base={settings:db.settings,me:publicUser(user),setupDone:db.users.length>0,portions:PORTIONS};
   if(user.role!=='Teacher'){
     const out={...base}; for(const c of COLLECTIONS) out[c]=db[c];
+    if(branchScope(user)){ for(const c of COLLECTIONS) out[c]=db[c].filter(r=>branchRecord(user,r)); }
+    if(user.role==='Accountant') out.payroll=db.payroll.filter(p=>['Approved','Paid'].includes(p.status));
+    else if(user.role!=='Principal'&&user.role!=='Admin') out.payroll=[];
+    if(!['Admin','Principal','Accountant'].includes(user.role)) out.expenses=[];
+    if(user.role==='Reception'){out.payroll=[];out.expenses=[];out.accounts=[];}
     out.users=db.users.map(publicUser); out.audit=(user.role==='Admin'||user.role==='Principal')?db.audit.slice(0,100):[];
     out.notifications=db.notifications.filter(n=>n.userId===user.id||n.role===user.role);
-    out.messages=db.messages.filter(m=>user.role==='Admin'||user.role==='Principal'||m.senderId===user.id);
+    out.messages=db.messages.filter(m=>LEADERSHIP.includes(user.role)||m.senderId===user.id||m.recipientId===user.id||m.toRole===user.role);
     return out;
   }
   const t=teacherOf(user); if(!t) return {...base,...Object.fromEntries(COLLECTIONS.map(c=>[c,[]])),users:[],audit:[]};
@@ -98,7 +117,7 @@ function scopedState(user){
     staffAttendance:db.staffAttendance.filter(a=>a.teacherId===t.id),
     exams:db.exams.filter(e=>teaching.some(x=>x.key===classKey(e.portion,e.className,e.section)&&(!x.subject||!e.subject||x.subject===e.subject))),
     timetable:db.timetable.filter(p=>p.teacherId===t.id),
-    library:[],transport:[],payroll:db.payroll.filter(p=>p.teacherId===t.id),accounts:[],
+    library:db.library,libraryIssues:db.libraryIssues.filter(x=>x.teacherId===t.id),transport:[],payroll:[],expenses:[],accounts:[],
     homework:db.homework.filter(h=>incharge.has(classKey(h.portion,h.className,h.section))||teachKeys.has(classKey(h.portion,h.className,h.section))),
     inquiries:[],events:db.events,notices:db.notices,
     leaves:db.leaves.filter(l=>l.teacherId===t.id),
@@ -106,9 +125,13 @@ function scopedState(user){
     notifications:db.notifications.filter(n=>n.userId===user.id),
     users:[publicUser(user)],audit:[]};
 }
-const OFFICE_WRITE={Admin:COLLECTIONS,Principal:COLLECTIONS,Accountant:['fees','payroll','accounts','library'],Reception:['students','inquiries','events','notices','transport']};
+const OFFICE_WRITE={Admin:COLLECTIONS,Principal:COLLECTIONS,'Vice Principal':COLLECTIONS,'Head Teacher':COLLECTIONS,
+'Coordinator Matric Branch':['students','teachers','attendance','staffAttendance','exams','timetable','homework','leaves','messages','notices','events'],
+'Coordinator Junior Branch':['students','teachers','attendance','staffAttendance','exams','timetable','homework','leaves','messages','notices','events'],
+'Coordinator Female Branch':['students','teachers','attendance','staffAttendance','exams','timetable','homework','leaves','messages','notices','events'],
+Accountant:['fees','payroll','expenses','accounts','library','libraryIssues','messages'],Reception:['students','inquiries','events','notices','transport','messages']};
 function canWrite(user,collection,record,existing){
-  if(user.role!=='Teacher') return (OFFICE_WRITE[user.role]||[]).includes(collection);
+  if(user.role!=='Teacher'){ if(!(OFFICE_WRITE[user.role]||[]).includes(collection))return false; if(branchScope(user)&&record&&!branchRecord(user,record))return false; if(collection==='payroll'&&user.role==='Accountant'&&record&&!['Approved','Paid'].includes(record.status||(existing&&existing.status)))return false; return true; }
   const t=teacherOf(user); if(!t) return false;
   const {incharge,teaching}=teacherScopes(t);
   const rec=record||existing||{};
@@ -131,8 +154,8 @@ function sessionUser(req){
 function startSession(res,user){
   const token=crypto.randomBytes(32).toString('hex');
   db.sessions=db.sessions.filter(s=>s.expires>now());
-  db.sessions.push({id:uid(),userId:user.id,tokenHash:crypto.createHash('sha256').update(token).digest('hex'),expires:new Date(Date.now()+7*24*3600*1000).toISOString()});
-  res.setHeader('Set-Cookie',`session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${7*24*3600}`);
+  db.sessions.push({id:uid(),userId:user.id,tokenHash:crypto.createHash('sha256').update(token).digest('hex'),expires:new Date(Date.now()+365*24*3600*1000).toISOString()});
+  res.setHeader('Set-Cookie',`session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${365*24*3600}`);
 }
 function cleanRecord(collection,body,existing){
   const rec={...(existing||{}),...body}; delete rec.password; delete rec.passwordHash;
@@ -182,27 +205,32 @@ async function handleApi(req,res,url){
     user.passwordHash=hashPassword(b.next); audit(user,'change-password',''); await save(); return sendJson(res,200,{ok:true});
   }
   if(parts[1]==='settings'&&req.method==='PUT'){
-    if(user.role!=='Admin'&&user.role!=='Principal') return sendJson(res,403,{error:'Only Admin or Principal can change settings.'});
-    const b=await readBody(req); const allowed=['schoolName','tagline','logo','theme','empPrefix','empStart','schoolStart','graceMinutes','printFormat','printFormats','printerName','paperSize','printerCopies','classes','subjects','address','phone','email'];
+    if(!LEADERSHIP.includes(user.role)) return sendJson(res,403,{error:'Only Admin, Principal, Vice Principal or Head Teacher can change settings.'});
+    const b=await readBody(req); const allowed=['schoolName','tagline','logo','theme','themeName','darkMode','holidays','moduleToggles','session','idCardTagline','idCardValidity','empPrefix','empStart','schoolStart','graceMinutes','printFormat','printFormats','printerName','paperSize','printerCopies','classes','subjects','address','phone','email'];
     for(const k of allowed) if(k in b) db.settings[k]=b[k];
     audit(user,'settings','Settings updated'); await save(); return sendJson(res,200,{ok:true,settings:db.settings});
   }
   if(parts[1]==='users'&&req.method==='POST'){
-    if(user.role!=='Admin') return sendJson(res,403,{error:'Only Admin can create office logins.'});
+    if(user.role!=='Admin'&&user.role!=='Head Teacher') return sendJson(res,403,{error:'Only Admin or Head Teacher can create logins.'});
     const b=await readBody(req);
-    const role=['Principal','Accountant','Reception','Admin'].includes(b.role)?b.role:null;
+    const role=ROLES.filter(r=>r!=='Teacher').includes(b.role)?b.role:null;
     if(!role||!b.username||!b.password||String(b.password).length<6) return sendJson(res,400,{error:'Role, username and password (6+ characters) are required.'});
     const username=String(b.username).trim().toLowerCase();
     if(db.users.some(u=>u.username===username)) return sendJson(res,400,{error:'This username is already taken.'});
-    const nu={id:uid(),username,name:b.name||role,role,passwordHash:hashPassword(b.password),active:true,createdAt:now()};
+    const nu={id:uid(),username,name:b.name||role,role,branch:b.branch||'',portion:b.portion||'',passwordHash:hashPassword(b.password),active:true,createdAt:now()};
     db.users.push(nu); audit(user,'create-user',role+' '+username); await save(); return sendJson(res,200,{ok:true,user:publicUser(nu)});
   }
+  if(parts[1]==='users'&&parts[2]&&req.method==='DELETE'){
+    if(user.role!=='Admin'&&user.role!=='Head Teacher') return sendJson(res,403,{error:'Only Admin or Head Teacher can delete logins.'});
+    if(parts[2]===user.id) return sendJson(res,400,{error:'You cannot delete your own login.'});
+    db.users=db.users.filter(u=>u.id!==parts[2]); audit(user,'delete-user',parts[2]); await save(); return sendJson(res,200,{ok:true});
+  }
   if(parts[1]==='users'&&parts[2]&&req.method==='PUT'){
-    if(user.role!=='Admin') return sendJson(res,403,{error:'Only Admin can edit logins.'});
+    if(user.role!=='Admin'&&user.role!=='Head Teacher') return sendJson(res,403,{error:'Only Admin or Head Teacher can edit logins.'});
     const target=db.users.find(u=>u.id===parts[2]); if(!target) return sendJson(res,404,{error:'User not found.'});
     const b=await readBody(req);
     if('active' in b) target.active=!!b.active;
-    if(b.name) target.name=b.name;
+    if(b.name) target.name=b.name; if(b.role&&ROLES.includes(b.role))target.role=b.role; if('branch' in b)target.branch=b.branch; if('portion' in b)target.portion=b.portion;
     if(b.password){if(String(b.password).length<6)return sendJson(res,400,{error:'Password must be at least 6 characters.'});target.passwordHash=hashPassword(b.password);}
     audit(user,'edit-user',target.username); await save(); return sendJson(res,200,{ok:true,user:publicUser(target)});
   }
@@ -262,7 +290,7 @@ async function handleApi(req,res,url){
   if(COLLECTIONS.includes(collection)){
     if(req.method==='POST'){
       const b=await readBody(req);
-      if(collection==='teachers'&&(user.role==='Admin'||user.role==='Principal')){
+      if(collection==='teachers'&&LEADERSHIP.includes(user.role)){
         return createTeacher(req,res,user,b);
       }
       if(collection==='messages'){
@@ -275,6 +303,7 @@ async function handleApi(req,res,url){
       db[collection].unshift(rec);
       if(collection==='timetable') notify(rec.teacherId,'New timetable period',`${rec.day} ${rec.startTime||''} — ${rec.className} ${rec.subject||''} (${rec.portion})`);
       if(collection==='messages'&&rec.toTeacherId) notify(rec.toTeacherId,'Message from '+user.role,rec.subject||'New message');
+      if(collection==='messages'&&rec.toRole) for(const u of db.users.filter(x=>x.role===rec.toRole&&x.active!==false)) db.notifications.unshift({id:uid(),userId:u.id,title:'Message from '+user.name,body:rec.subject||'New message',read:false,at:now()});
       audit(user,'create-'+collection,rec.name||rec.title||rec.subject||rec.id); await save();
       return sendJson(res,200,{ok:true,record:rec});
     }
@@ -291,7 +320,7 @@ async function handleApi(req,res,url){
         audit(user,'delete-'+collection,existing.name||existing.id); await save(); return sendJson(res,200,{ok:true});
       }
       const b=await readBody(req);
-      if(collection==='teachers'&&(user.role==='Admin'||user.role==='Principal')) return updateTeacher(req,res,user,existing,b);
+      if(collection==='teachers'&&LEADERSHIP.includes(user.role)) return updateTeacher(req,res,user,existing,b);
       if(!canWrite(user,collection,{...existing,...b},existing)) return sendJson(res,403,{error:'You do not have permission for this.'});
       const rec=cleanRecord(collection,b,existing); db[collection][idx]=rec;
       if(collection==='timetable'){
@@ -380,6 +409,8 @@ function loadSample(){
   mk('library',{title:'English Grammar Basics',author:'Sample Author',copies:10,available:8,portion:'Boys',status:'Available'});
   mk('transport',{route:'Route 1 — Main Road',vehicle:'Bus A',driver:'Sample Driver',capacity:40,students:28,portion:'Boys',status:'Active'});
   mk('payroll',{teacherId:imran.id,teacherName:imran.name,employeeId:imran.employeeId,portion:'Boys',month,basic:45000,allowances:5000,deductions:1000,net:49000,status:'Pending'});
+  mk('expenses',{date:new Date().toISOString().slice(0,10),category:'Utilities',amount:18000,note:'Sample electricity bill',portion:'Boys',status:'Paid'});
+  mk('libraryIssues',{title:'English Grammar Basics',issuedTo:'Ali Ahmed',issueDate:new Date().toISOString().slice(0,10),dueDate:new Date(Date.now()+7*86400000).toISOString().slice(0,10),fine:0,status:'Issued',portion:'Boys'});
   mk('accounts',{date:new Date().toISOString().slice(0,10),type:'Income',category:'Fees',amount:52500,note:'Sample fee collection',portion:'Boys'});
   mk('homework',{portion:'Boys',className:'Class 5',section:'A',subject:'Mathematics',title:'Exercise 4.2 questions 1-10',dueDate:new Date(Date.now()+86400000).toISOString().slice(0,10),teacherName:imran.name});
   mk('inquiries',{name:'Sample Parent',phone:'0300-2222222',portion:'Boys',className:'Class 1',status:'New',date:new Date().toISOString().slice(0,10)});
