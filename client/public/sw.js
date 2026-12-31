@@ -2,7 +2,7 @@
    Caches only the static app shell/assets so the installed app opens
    fast. API/action requests are always network-only: school data,
    logins and passwords are never cached. */
-const CACHE = "school-app-shell-v1";
+const CACHE = "school-app-shell-v2";
 const SHELL = [
   "/",
   "/index.html",
