@@ -40,12 +40,12 @@ The live site is https://school-management-brown-five.vercel.app/
    `INITIAL_ADMIN_PASSWORD` (and the other `INITIAL_*_PASSWORD`
    variables in `.env.example`) so the first-seeded office logins do
    not use the well-known defaults.
-4. Open the site. You get the original login screen with the 9 office
+4. Open the site. You get the original login screen with the 6 office
    tiles. First login (fresh database): click **Admin**, password
    `admin123` (or your `INITIAL_ADMIN_PASSWORD`).
 5. **Immediately change every default password** in Settings/Users
-   (Admin, Principal, Vice Principal, Head Teacher, the three
-   Coordinators, Accountant, Reception), then add teachers with their
+   (Admin, Principal, Vice Principal, Coordinator, Accountant,
+   Reception), then add teachers with their
    in-charge classes — their tiles appear on the login screen
    automatically.
 
