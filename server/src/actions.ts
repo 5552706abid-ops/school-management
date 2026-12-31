@@ -11,8 +11,8 @@
    ===================================================================== */
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db as neonDb, type Db } from "./db.js";
-import * as schema from "./schema.js";
+import { db as neonDb, type Db } from "./db";
+import * as schema from "./schema";
 
 export type Ctx = {
   viewer: { authenticated: boolean; isOwner: boolean } | null;
@@ -58,11 +58,8 @@ const DEFAULT_USERS: Record<string, string> = {
   Teacher: initialPassword("INITIAL_TEACHER_PASSWORD", "teacher123"),
   Accountant: initialPassword("INITIAL_ACCOUNTANT_PASSWORD", "accounts123"),
   Reception: initialPassword("INITIAL_RECEPTION_PASSWORD", "reception123"),
+  Coordinator: initialPassword("INITIAL_COORDINATOR_PASSWORD", "coordinator123"),
   "Vice Principal": initialPassword("INITIAL_VICE_PRINCIPAL_PASSWORD", "viceprincipal123"),
-  "Head Teacher": initialPassword("INITIAL_HEAD_TEACHER_PASSWORD", "headteacher123"),
-  "Coordinator Matric Branch": initialPassword("INITIAL_COORDINATOR_MATRIC_PASSWORD", "matric123"),
-  "Coordinator Junior Branch": initialPassword("INITIAL_COORDINATOR_JUNIOR_PASSWORD", "junior123"),
-  "Coordinator Female Branch": initialPassword("INITIAL_COORDINATOR_FEMALE_PASSWORD", "female123"),
 };
 // School records are sensitive: only the verified Space owner may read or
 // change them. The Admin/Principal/Teacher/Accountant/Reception login then
@@ -77,7 +74,17 @@ function requireWrite(ctx: Ctx) {
 async function storedUsers(ctx: Ctx): Promise<Record<string, string>> {
   const db = ctx.db<typeof schema>();
   const rows = await db.select().from(schema.settings).where(eq(schema.settings.key, "users"));
-  try { return { ...DEFAULT_USERS, ...(JSON.parse(rows[0]?.value ?? "{}") as Record<string, string>) }; }
+  try {
+    const stored = JSON.parse(rows[0]?.value ?? "{}") as Record<string, string>;
+    const merged = { ...DEFAULT_USERS, ...stored };
+    // Legacy branch-Coordinator password carries into the single
+    // Coordinator login if no Coordinator password was saved yet.
+    if (!stored.Coordinator) {
+      const legacy = stored["Coordinator Matric Branch"] || stored["Coordinator Junior Branch"] || stored["Coordinator Female Branch"];
+      if (legacy) merged.Coordinator = legacy;
+    }
+    return merged;
+  }
   catch { return { ...DEFAULT_USERS }; }
 }
 
@@ -127,7 +134,7 @@ async function saveTeacherCredentials(ctx: Ctx, map: Record<string, TeacherCrede
   }
 }
 /* ---------- Office users (Admin / Principal / Accountant / Reception) ----------
-   Head Teacher/Admin can add office users (name, username, password, role, branch/portion,
+   Admin can add office users (name, username, password, role, portion,
    active on/off) from Users in the sidebar; every active office user
    appears as a tile on the login screen and signs in with that role's
    permissions. The four default office users (admin, principal,
@@ -140,24 +147,26 @@ async function saveTeacherCredentials(ctx: Ctx, map: Record<string, TeacherCrede
    seeded from the existing role passwords so current logins keep
    working unchanged. */
 const OFFICE_USERS_KEY = "__officeUsers";
-/* Roles (2026-12-29): Admin, Principal, Vice Principal, Head Teacher
-   (creates/assigns every role), three branch Coordinators (Matric,
-   Junior, Female), Accountant and Reception. Each role has a default
-   login tile; Head Teacher/Admin add named users with role +
-   branch/portion + username/password from Users. */
+/* Roles: Admin (creates/assigns every role), Principal, Vice
+   Principal, one Coordinator (both portions, or one portion assigned
+   in Users), Accountant and Reception. Each role has a default login
+   tile; Admin adds named users with role + portion +
+   username/password from Users. Legacy branch-Coordinator users map
+   to Coordinator and legacy Head Teacher users are deactivated in
+   loadOfficeUsers — no record is deleted. */
 const OFFICE_ROLES = [
-  "Admin", "Principal", "Vice Principal", "Head Teacher",
+  "Admin", "Principal", "Vice Principal", "Coordinator",
+  "Accountant", "Reception",
+];
+const LEGACY_COORDINATOR_ROLES = [
   "Coordinator Matric Branch", "Coordinator Junior Branch",
-  "Coordinator Female Branch", "Accountant", "Reception",
+  "Coordinator Female Branch",
 ];
 const OFFICE_ROLE_DEFS: Record<string, { username: string; portion: string }> = {
   Admin: { username: "admin", portion: "" },
   Principal: { username: "principal", portion: "" },
   "Vice Principal": { username: "viceprincipal", portion: "" },
-  "Head Teacher": { username: "headteacher", portion: "" },
-  "Coordinator Matric Branch": { username: "coord.matric", portion: "" },
-  "Coordinator Junior Branch": { username: "coord.junior", portion: "" },
-  "Coordinator Female Branch": { username: "coord.female", portion: "girls" },
+  Coordinator: { username: "coordinator", portion: "" },
   Accountant: { username: "accountant", portion: "" },
   Reception: { username: "reception", portion: "" },
 };
@@ -193,7 +202,9 @@ async function loadOfficeUsers(ctx: Ctx): Promise<OfficeUser[]> {
       users = parsed.filter((u): u is OfficeUser => Boolean(u)
         && typeof (u as OfficeUser).id === "string"
         && typeof (u as OfficeUser).username === "string"
-        && OFFICE_ROLES.includes((u as OfficeUser).role)
+        && (OFFICE_ROLES.includes((u as OfficeUser).role)
+          || LEGACY_COORDINATOR_ROLES.includes((u as OfficeUser).role)
+          || (u as OfficeUser).role === "Head Teacher")
         && typeof (u as OfficeUser).hash === "string");
     }
   } catch { users = []; }
@@ -202,14 +213,38 @@ async function loadOfficeUsers(ctx: Ctx): Promise<OfficeUser[]> {
   // working exactly as before.
   // Older stored users have no branch/portion yet — fill the role default.
   // Islamic portion removed: a user assigned to it falls back to the
-  // role default (Head Teacher can reassign Boys/Girls in Users).
+  // role default (Admin can reassign Boys/Girls in Users).
+  // Legacy role migration (no data deleted): branch Coordinators
+  // become the single Coordinator — the first default Coordinator
+  // keeps the one default tile as @coordinator, extra default
+  // branch-Coordinator logins are deactivated; named Coordinator
+  // users stay active with their portion. Head Teacher users are
+  // deactivated (kept as inactive Admin records) so they cannot
+  // sign in and no tile shows.
+  let defaultCoordinatorSeen = users.some((u) => u.role === "Coordinator" && u.isDefault);
+  users = users.map((u) => {
+    if (LEGACY_COORDINATOR_ROLES.includes(u.role)) {
+      const portion = u.role === "Coordinator Female Branch" && !u.portion ? "girls" : u.portion;
+      if (u.isDefault && !defaultCoordinatorSeen) {
+        defaultCoordinatorSeen = true;
+        return { ...u, role: "Coordinator", name: u.name === u.role ? "Coordinator" : u.name, username: "coordinator", portion: "", active: u.active };
+      }
+      if (u.isDefault) return { ...u, role: "Coordinator", portion, active: false, isDefault: false };
+      return { ...u, role: "Coordinator", portion };
+    }
+    if (u.role === "Head Teacher") {
+      return { ...u, role: "Admin", active: false, isDefault: false };
+    }
+    return u;
+  });
   users = users.map((u) => ({
     ...u, portion: typeof u.portion === "string"
       && ["boys", "girls", "shared"].includes(u.portion) ? u.portion
       : (OFFICE_ROLE_DEFS[u.role]?.portion ?? ""),
   }));
   const rolePasswords = await storedUsers(ctx);
-  let changed = !rows.length;
+  let changed = !rows.length
+    || JSON.stringify(users) !== JSON.stringify((() => { try { return JSON.parse(rows[0]?.value ?? "[]"); } catch { return []; } })());
   for (const role of OFFICE_ROLES) {
     const def = OFFICE_ROLE_DEFS[role] ?? { username: role.toLowerCase(), portion: "" };
     const username = def.username;
@@ -857,7 +892,7 @@ export const Actions = {
     },
   }),
   loginDirectory: defineAction({
-    description: "Lists the user tiles for the login screen: active office users (Admin, Principal, Vice Principal, Head Teacher, the three branch Coordinators, Accountant, Reception and any extra office users) and every teacher with an active login, with their portion and in-charge classes (e.g. Class 7 In-charge).",
+    description: "Lists the user tiles for the login screen: active office users (Admin, Principal, Vice Principal, Coordinator, Accountant, Reception and any extra office users) and every teacher with an active login, with their portion and in-charge classes (e.g. Class 7 In-charge).",
     request: z.object({}),
     response: z.object({
       office: z.array(z.object({
@@ -872,7 +907,7 @@ export const Actions = {
     }),
     async handler(ctx) {
       // STANDALONE ADAPTER PATCH: the login screen is the original
-      // "Who is signing in?" tile screen — all 9 office tiles plus
+      // "Who is signing in?" tile screen — all 6 office tiles plus
       // teacher tiles with in-charge classes — so the directory is
       // returned before login exactly as the owner saw it. It carries
       // names/usernames/classes only, never passwords or records.
@@ -907,7 +942,7 @@ export const Actions = {
     },
   }),
   listOfficeUsers: defineAction({
-    description: "Lists all office users (default role users plus extra users Head Teacher/Admin added) for the Users management screen; passwords are never included.",
+    description: "Lists all office users (default role users plus extra users Admin added) for the Users management screen; passwords are never included.",
     request: z.object({}),
     response: z.object({
       users: z.array(z.object({
@@ -921,15 +956,14 @@ export const Actions = {
     },
   }),
   saveOfficeUser: defineAction({
-    description: "Adds or edits an office user (name, username, role, branch/portion, active on/off, password reset) — Head Teacher creates and assigns all roles; active office users appear automatically as tiles on the login screen.",
+    description: "Adds or edits an office user (name, username, role, portion, active on/off, password reset) — Admin creates and assigns all roles; active office users appear automatically as tiles on the login screen.",
     request: z.object({
       id: z.string().trim().max(80).nullable(),
       name: z.string().trim().min(1).max(80),
       username: z.string().trim().min(3).max(40),
       role: z.enum([
-        "Admin", "Principal", "Vice Principal", "Head Teacher",
-        "Coordinator Matric Branch", "Coordinator Junior Branch",
-        "Coordinator Female Branch", "Accountant", "Reception",
+        "Admin", "Principal", "Vice Principal", "Coordinator",
+        "Accountant", "Reception",
       ]),
       portion: z.enum(["", "boys", "girls", "shared"]).default(""),
       active: z.boolean(),
@@ -1114,7 +1148,7 @@ export const Actions = {
             throw new Error("Login username must be 3-40 characters: letters, numbers, dot, dash or underscore.");
           }
           if (d.username && RESERVED_USERNAMES.has(d.username.toLowerCase())) {
-            throw new Error(`Username "${d.username}" is reserved for the office login (admin, principal, viceprincipal, headteacher, coord.matric, coord.junior, coord.female, accountant, reception). Choose a different username for this teacher.`);
+            throw new Error(`Username "${d.username}" is reserved for the office login (admin, principal, viceprincipal, coordinator, accountant, reception). Choose a different username for this teacher.`);
           }
           if (d.username) {
             const takenByRecord = state.rows.some((r) => r.module === "teachers" && r.id !== args.id
