@@ -12,10 +12,12 @@ async function api(path,opts){
   return data;
 }
 async function reload(){S=await api('/api/state');applyTheme();render();}
-function applyTheme(){if(S&&S.settings&&S.settings.theme)document.documentElement.style.setProperty('--theme',S.settings.theme);if(S&&S.settings)document.title=S.settings.schoolName+' — School Management System';}
+const THEMES={'Emerald Gold':'#0d9488','Royal Navy':'#1d4ed8','Deep Purple':'#7c3aed','Maroon Gold':'#9f1239','Forest':'#15803d'};
+function applyTheme(){const st=S&&S.settings;if(st){document.documentElement.style.setProperty('--theme',(THEMES[st.themeName]||st.theme||'#0d9488'));document.body.classList.toggle('dark',!!st.darkMode);document.title=st.schoolName+' — School Management System';}}
 function isTeacher(){return S.me.role==='Teacher';}
 function canWrite(coll){
-  const map={Admin:1,Principal:1,Accountant:['fees','payroll','accounts','library'],Reception:['students','inquiries','events','notices','transport']};
+  const coord=['students','teachers','attendance','staffAttendance','exams','timetable','homework','leaves','messages','notices','events'];
+  const map={Admin:1,Principal:1,'Vice Principal':1,'Head Teacher':1,'Coordinator Matric Branch':coord,'Coordinator Junior Branch':coord,'Coordinator Female Branch':coord,Accountant:['fees','payroll','expenses','accounts','library','libraryIssues','messages'],Reception:['students','inquiries','events','notices','transport','messages']};
   if(isTeacher())return ['attendance','exams','homework','leaves','messages'].includes(coll);
   const m=map[S.me.role];return m===1||(Array.isArray(m)&&m.includes(coll));
 }
@@ -80,7 +82,12 @@ async function doLogin(setup){
 }
 async function logout(){await api('/api/logout',{method:'POST',body:'{}'});location.reload();}
 
-const NAV_OFFICE=[['dashboard','Dashboard'],['students','Students'],['teachers','Teachers'],['fees','Fees'],['attendance','Attendance'],['staffAttendance','Staff Attendance'],['exams','Exams & Results'],['timetable','Timetable'],['library','Library'],['transport','Transport'],['payroll','Payroll'],['accounts','Accounts'],['homework','Homework'],['inquiries','Admission Inquiries'],['events','Calendar & Events'],['notices','Notice Board'],['leaves','Leave Applications'],['messages','Messages & Requests'],['reports','Reports'],['settings','Settings']];
+const NAV_GROUPS=[['Overview',[['dashboard','Dashboard'],['notices','Notice Board'],['events','Calendar & Events'],['messages','Messages & Requests']]],
+['School',[['students','Students'],['teachers','Teachers & Staff'],['attendance','Attendance'],['staffAttendance','Staff Attendance'],['exams','Exams & Results'],['timetable','Timetable'],['homework','Homework'],['leaves','Leave Applications'],['inquiries','Admission Inquiries']]],
+['Finance',[['fees','Fees & Challans'],['payroll','Salaries / Payroll'],['expenses','Expenses'],['accounts','Accounts']]],
+['Campus',[['library','Library'],['libraryIssues','Library Issue / Return'],['transport','Transport']]],
+['System',[['reports','Reports'],['settings','Settings']]]];
+const NAV_OFFICE=NAV_GROUPS.flatMap(g=>g[1]);
 const NAV_TEACHER=[['dashboard','Dashboard'],['students','My Class Students'],['attendance','Class Attendance'],['fees','Fees (My Class)'],['exams','Results'],['timetable','My Timetable'],['homework','Homework'],['leaves','My Leave'],['messages','Messages & Requests'],['notices','Notice Board'],['settings','My Account']];
 function render(){
   const nav=isTeacher()?NAV_TEACHER:NAV_OFFICE;
@@ -89,7 +96,7 @@ function render(){
   $('#app').innerHTML=`<div class="layout">
     <aside class="sidebar">
       <div class="brand">${st.logo?`<img src="${st.logo}" alt="logo">`:''}<div><b>${esc(st.schoolName)}</b><span>${esc(S.me.name)} · ${esc(S.me.role)}</span></div></div>
-      <nav>${nav.map(([k,label])=>`<button class="nav-item ${view===k?'active':''}" onclick="go('${k}')"><span>${label}</span>${k==='messages'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('')}</nav>
+      <nav>${isTeacher()?nav.map(([k,label])=>`<button class="nav-item ${view===k?'active':''}" onclick="go('${k}')"><span>${label}</span>${k==='messages'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join(''):NAV_GROUPS.map(([g,items])=>`<div class="nav-group">${g}</div>`+items.filter(([k])=>!(S.settings.moduleToggles&&S.settings.moduleToggles[k]===false)).map(([k,label])=>`<button class="nav-item ${view===k?'active':''}" onclick="go('${k}')"><span>${label}</span>${k==='messages'&&unread?`<span class="badge">${unread}</span>`:''}</button>`).join('')).join('')}</nav>
       <button class="nav-item logout-btn" onclick="logout()"><span>Log Out</span></button>
     </aside>
     <main class="main">
@@ -131,7 +138,8 @@ function renderDashboard(c){
       <div class="lbl">Fees collected ${money(pf.reduce((s,f)=>s+Number(f.paid||0),0))}</div>
       <button class="btn-sm" style="margin-top:8px" onclick="setPortion('${p}')">Open ${p}</button></div>`;
   }).join('');
-  c.innerHTML=`
+  c.innerHTML=`<div class="hero">${heroScene()}<div class="hero-text"><h3>${esc(S.settings.schoolName)}</h3><p>Boys & Girls portions · ${esc(S.settings.session||'')} · Welcome, ${esc(S.me.name)} (${esc(S.me.role)})</p>
+    <div class="quick">${[['students','Students'],['fees','Fees'],['attendance','Attendance'],['timetable','Timetable'],['messages','Messages'],['reports','Reports']].map(([k,l])=>`<button onclick="go('${k}')">${l}</button>`).join('')}</div></div></div>
     ${S.students.length===0?`<div class="panel"><h3>Getting started</h3><p style="color:var(--muted)">Your system is empty. Add students and teachers, or load sample data to see how everything works (sample data can be removed in one click from Settings).</p>
       <button class="btn-primary" onclick="sampleData('load')">Load Sample Data</button>
       <button onclick="go('teachers')">Add a Teacher</button><button onclick="go('students')">Add a Student</button></div>`:''}
@@ -144,6 +152,9 @@ function renderDashboard(c){
       ${statCard(money(pending),'Fees pending')}
     </div>
     <div class="cards">${portionCards}</div>
+    <details class="panel"><summary><b>More Insights</b></summary>
+      <div class="cards" style="margin-top:16px">${statCard(filtered('library').length,'Library books')}${statCard(filtered('transport').length,'Transport routes')}${statCard(filtered('inquiries').filter(i=>i.status==='New').length,'New admission inquiries')}${statCard(filtered('leaves').filter(l=>l.status==='Pending').length,'Pending leave applications')}${statCard(money(filtered('expenses').reduce((s,e)=>s+Number(e.amount||0),0)),'Total expenses')}${statCard(filtered('events').length,'Calendar events')}</div>
+    </details>
     ${notificationsPanel()}
     <div class="panel"><h3>Today's timetable periods</h3>${timetableTable(filtered('timetable').filter(p=>p.day===dayName()))}</div>`;
 }
@@ -232,7 +243,7 @@ const MODULES={
   fields:[txt('name','Teacher name'),F.portion,F.subject,txt('phone','Phone'),txt('qualification','Qualification'),dateF('joiningDate','Joining date'),num('salary','Monthly salary'),sel('status','Status',['Active','Left'])],teacherForm:true},
  fees:{title:'Fee Record',cols:[['Student',r=>esc(r.studentName)],['Class',r=>esc(r.portion+' '+r.className+' '+(r.section||''))],['Month',r=>esc(r.month)],['Total',r=>money(r.total)],['Paid',r=>money(r.paid)],['Balance',r=>money(Math.max(0,Number(r.total||0)+Number(r.lateFine||0)-Number(r.concession||0)-Number(r.paid||0)))],['Due',r=>esc(r.dueDate)],['Status',r=>pill(r.status)]],
   fields:[F.student,txt('month','Month (YYYY-MM)',new Date().toISOString().slice(0,7)),num('total','Total fee'),num('paid','Paid amount',0),num('concession','Concession',0),num('lateFine','Late fine',0),dateF('dueDate','Due date'),sel('status','Status',['Pending','Partial','Paid','Overdue'])],
-  actions:r=>`<button class="btn-sm" onclick="printDoc('challan','${r.id}')">Challan</button> ${!isTeacher()&&r.status!=='Paid'?`<button class="btn-sm" onclick="collectFee('${r.id}')">Collect</button>`:''}`},
+  actions:r=>`<button class="btn-sm" onclick="feeDetails('${r.id}')">Details</button> <button class="btn-sm" onclick="printDoc('challan','${r.id}')">Challan (3 Copies)</button> <button class="btn-sm" onclick="whatsappFee('${r.id}')">WhatsApp Parent</button> ${!isTeacher()&&r.status!=='Paid'?`<button class="btn-sm" onclick="collectFee('${r.id}')">Collect</button>`:''}`},
  staffAttendance:{title:'Staff Attendance',cols:[['Teacher',r=>esc(r.teacherName)],['Employee ID',r=>esc(r.employeeId)],['Portion',r=>esc(r.portion)],['Date',r=>esc(r.date)],['Check In',r=>esc(r.checkIn)],['Check Out',r=>esc(r.checkOut)],['Status',r=>pill(r.status)]],
   fields:[F.teacher,dateF('date','Date'),{k:'checkIn',label:'Check-in time',type:'time'},{k:'checkOut',label:'Check-out time',type:'time'},sel('status','Status',['Present','Late','Absent','Leave'])]},
  exams:{title:'Exam Marks',cols:[['Student',r=>esc(r.studentName)],['Class',r=>esc(r.portion+' '+r.className+' '+(r.section||''))],['Exam',r=>esc(r.exam)],['Subject',r=>esc(r.subject)],['Marks',r=>esc(r.obtained+' / '+r.totalMarks)],['%',r=>r.totalMarks?Math.round(r.obtained/r.totalMarks*100)+'%':''],['Grade',r=>grade(r.totalMarks?r.obtained/r.totalMarks*100:0)]],
@@ -240,11 +251,16 @@ const MODULES={
   actions:r=>`<button class="btn-sm" onclick="printDoc('reportcard','${r.studentId}')">Report Card</button>`},
  library:{title:'Book',cols:[['Title',r=>esc(r.title)],['Author',r=>esc(r.author)],['Copies',r=>esc(r.copies)],['Available',r=>esc(r.available)],['Issued To',r=>esc(r.issuedTo)],['Status',r=>pill(r.status)]],
   fields:[txt('title','Book title'),txt('author','Author'),num('copies','Total copies',1),num('available','Available',1),txt('issuedTo','Issued to'),dateF('issueDate','Issue date'),sel('status','Status',['Available','Issued','Overdue'])]},
- transport:{title:'Transport Route',cols:[['Route',r=>esc(r.route)],['Vehicle',r=>esc(r.vehicle)],['Driver',r=>esc(r.driver)],['Capacity',r=>esc(r.capacity)],['Students',r=>esc(r.students)],['Portion',r=>esc(r.portion)],['Status',r=>pill(r.status)]],
-  fields:[txt('route','Route'),txt('vehicle','Vehicle'),txt('driver','Driver'),txt('driverPhone','Driver phone'),num('capacity','Capacity'),num('students','Students on route'),F.portion,sel('status','Status',['Active','Inactive'])]},
+ transport:{title:'Transport Route',cols:[['Route',r=>esc(r.route)],['Vehicle',r=>esc(r.vehicle)],['Driver',r=>esc(r.driver)],['Capacity',r=>esc(r.capacity)],['Students',r=>esc(r.students)+(Number(r.students)>Number(r.capacity)?' ⚠ over capacity':'')],['Doc Expiry',r=>esc(r.docExpiry||'')],['Portion',r=>esc(r.portion)],['Status',r=>pill(r.status)]],
+  fields:[txt('route','Route'),txt('vehicle','Vehicle'),txt('driver','Driver'),txt('driverPhone','Driver phone'),num('capacity','Capacity'),num('students','Students on route'),dateF('docExpiry','Vehicle document expiry'),F.portion,sel('status','Status',['Active','Inactive'])]},
  payroll:{title:'Salary Record',cols:[['Teacher',r=>esc(r.teacherName)],['Employee ID',r=>esc(r.employeeId)],['Month',r=>esc(r.month)],['Basic',r=>money(r.basic)],['Allowances',r=>money(r.allowances)],['Deductions',r=>money(r.deductions)],['Net',r=>money(r.net)],['Status',r=>pill(r.status)]],
-  fields:[F.teacher,txt('month','Month (YYYY-MM)',new Date().toISOString().slice(0,7)),num('basic','Basic salary'),num('allowances','Allowances',0),num('deductions','Deductions',0),sel('status','Status',['Pending','Paid'])],
-  actions:r=>`<button class="btn-sm" onclick="printDoc('salary','${r.id}')">Salary Slip</button>`},
+  fields:[F.teacher,txt('month','Month (YYYY-MM)',new Date().toISOString().slice(0,7)),num('basic','Basic salary'),num('allowances','Allowances',0),num('deductions','Deductions',0),sel('status','Status',['Pending','Approved','Paid'])],
+  actions:r=>`<button class="btn-sm" onclick="printDoc('salary','${r.id}')">Salary Slip</button> ${S.me.role==='Principal'&&r.status==='Pending'?`<button class="btn-sm btn-primary" onclick="salaryAction('${r.id}','Approved')">Approve → Accountant</button>`:''} ${S.me.role==='Accountant'&&r.status==='Approved'?`<button class="btn-sm btn-primary" onclick="salaryAction('${r.id}','Paid')">Pay Salary</button>`:''}`},
+ expenses:{title:'Expense',cols:[['Date',r=>esc(r.date)],['Category',r=>esc(r.category)],['Amount',r=>money(r.amount)],['Portion',r=>esc(r.portion)],['Note',r=>esc(r.note)],['Status',r=>pill(r.status||'Paid')]],
+  fields:[dateF('date','Date'),sel('category','Category',['Utilities','Stationery','Maintenance','Transport','Events','Salaries','Miscellaneous']),num('amount','Amount'),F.portion,txt('note','Note'),sel('status','Status',['Paid','Pending'])]},
+ libraryIssues:{title:'Library Issue',cols:[['Book',r=>esc(r.title)],['Issued To',r=>esc(r.issuedTo)],['Issue Date',r=>esc(r.issueDate)],['Due Date',r=>esc(r.dueDate)],['Fine',r=>money(r.fine)],['Status',r=>pill(r.status)]],
+  fields:[txt('title','Book title'),txt('issuedTo','Issued to (student/teacher)'),dateF('issueDate','Issue date'),dateF('dueDate','Due date'),num('fine','Fine',0),F.portion,sel('status','Status',['Issued','Returned','Overdue'])],
+  actions:r=>r.status!=='Returned'?`<button class="btn-sm" onclick="returnBook('${r.id}')">Return Book</button>`:''},
  accounts:{title:'Account Entry',cols:[['Date',r=>esc(r.date)],['Type',r=>pill(r.type)],['Category',r=>esc(r.category)],['Amount',r=>money(r.amount)],['Portion',r=>esc(r.portion)],['Note',r=>esc(r.note)]],
   fields:[dateF('date','Date'),sel('type','Type',['Income','Expense']),txt('category','Category'),num('amount','Amount'),F.portion,txt('note','Note')]},
  homework:{title:'Homework',cols:[['Class',r=>esc(r.portion+' '+r.className+' '+(r.section||''))],['Subject',r=>esc(r.subject)],['Homework',r=>esc(r.title)],['Due',r=>esc(r.dueDate)],['Teacher',r=>esc(r.teacherName)]],
@@ -260,7 +276,8 @@ const MODULES={
   actions:r=>(!isTeacher()&&r.status==='Pending')?`<button class="btn-sm" onclick="setLeave('${r.id}','Approved')">Approve</button> <button class="btn-sm btn-danger" onclick="setLeave('${r.id}','Rejected')">Reject</button>`:''},
 };
 const PRINT_DOCS=[['challan','Fee Challan'],['reportcard','Report Card'],['idcard','Student ID Card'],['salary','Salary Slip'],['reports','Reports']];
-function printFormatFor(type){const pf=(S.settings&&S.settings.printFormats)||{};return Math.min(5,Math.max(1,Number(pf[type]||S.settings.printFormat||1)));}
+const ID_FORMATS=['Classic Portrait','Classic Landscape','Modern Portrait','Modern Landscape','Emerald Portrait','Emerald Landscape','Navy Portrait','Gold Landscape','Minimal Portrait'];
+function printFormatFor(type){const pf=(S.settings&&S.settings.printFormats)||{};return Math.min(type==='idcard'?9:5,Math.max(1,Number(pf[type]||S.settings.printFormat||1)));}
 async function savePrintDefaults(patch,msg){
   try{await api('/api/settings',{method:'PUT',body:JSON.stringify(patch)});Object.assign(S.settings,patch);toast(msg||'Permanent print default saved.');}
   catch(e){toast(e.message);}
@@ -299,7 +316,7 @@ function renderModule(c,key){
     <button onclick="exportCsv('${key}')">Export CSV</button>
     ${writable?`<button class="btn-primary" onclick="openForm('${key}')">+ Add ${cfg.title}</button>`:''}</div>
     ${key==='teachers'?'<p style="color:var(--muted);font-size:13px">Employee ID is generated automatically. In the Add Teacher form you also assign the in-charge class, teaching classes and the teacher\'s own username/password.</p>':''}
-    ${key==='fees'?feeSummary():''}
+    ${key==='fees'?feeSummary()+feeTools():''}${key==='students'?studentTools():''}${key==='payroll'?payrollTools():''}${key==='expenses'?expenseReport():''}${key==='exams'?positionsPanel():''}${key==='staffAttendance'?staffReportTools():''}
     ${simpleTable([...cfg.cols.map(x=>x[0]),'Actions'],rows.map(r=>[...cfg.cols.map(x=>x[1](r)),
       `${cfg.actions?cfg.actions(r):''} ${writable?`<button class="btn-sm" onclick="openForm('${key}','${r.id}')">Edit</button>`:''} ${!isTeacher()&&writable?`<button class="btn-sm btn-danger" onclick="deleteRecord('${key}','${r.id}')">Delete</button>`:''}`]))}
   </div>`;
@@ -462,7 +479,7 @@ function renderAttendance(c){
       ${classes.map(x=>{const a=x.split('|');return `<option value="${esc(x)}" ${x===attClass?'selected':''}>${esc(a[0]+' '+a[1]+' '+a[2])}</option>`;}).join('')}
     </select></label>
     <span style="color:var(--muted)">${isTeacher()?'Only your in-charge class students are shown.':''}</span></div>
-    ${list.length?simpleTable(['Roll','Student','Status','Mark'],rows):'<div class="empty">No students in this class yet.</div>'}
+    ${list.length?`<div class="toolbar"><button class="btn-primary" onclick="markAllPresent()">Mark All Present & Save</button><span style="color:var(--muted)">${['Present','Absent','Late','Leave'].map(st=>st+': '+list.filter(s=>{const r=att.find(a=>a.studentId===s.id&&a.date===attDate);return r&&r.status===st;}).length).join(' · ')}</span></div>`+simpleTable(['Roll','Student','Status','Mark'],rows):'<div class="empty">No students in this class yet. Add students first.</div>'}
   </div>
   <div class="panel"><h3>Attendance records (${esc(attDate)})</h3>
     ${simpleTable(['Student','Class','Status'],att.filter(a=>a.date===attDate&&(portion==='All'||a.portion===portion)).map(a=>[esc(a.studentName),esc(a.portion+' '+a.className+' '+(a.section||'')),pill(a.status)]))}
@@ -549,7 +566,7 @@ function renderMessages(c){
   const msgs=[...(S.messages||[])].sort((a,b)=>String(b.at||b.createdAt).localeCompare(String(a.at||a.createdAt)));
   const compose=isTeacher()
     ?`<div class="grid2">
-        <div class="field"><label>Send to</label><select id="msg_to"><option>Admin</option><option>Principal</option></select></div>
+        <div class="field"><label>Send to</label><select id="msg_to">${['Admin','Principal','Vice Principal','Head Teacher','Coordinator Matric Branch','Coordinator Junior Branch','Coordinator Female Branch','Accountant','Reception'].map(r=>`<option>${r}</option>`).join('')}</select></div>
         <div class="field"><label>Type</label><select id="msg_type"><option>Message</option><option>Request</option><option>Leave</option><option>Timetable Change</option><option>Class Issue</option></select></div>
       </div>`
     :`<div class="grid2">
@@ -648,7 +665,7 @@ function renderSettings(c){
     </div>
     <h4>Permanent Print Formats — ek dafa select karein, hamesha usi design par print hoga</h4>
     <div class="grid2">
-      ${PRINT_DOCS.map(([k,label])=>`<div class="field"><label>${label} format</label><select id="set_fmt_${k}">${[1,2,3,4,5].map(n=>`<option value="${n}" ${printFormatFor(k)===n?'selected':''}>Format ${n}</option>`).join('')}</select></div>`).join('')}
+      ${PRINT_DOCS.map(([k,label])=>`<div class="field"><label>${label} format</label><select id="set_fmt_${k}">${(k==='idcard'?ID_FORMATS.map((t,i)=>[i+1,t]):[1,2,3,4,5].map(n=>[n,'Format '+n])).map(([n,t])=>`<option value="${n}" ${printFormatFor(k)===n?'selected':''}>${t}</option>`).join('')}</select></div>`).join('')}
     </div>
     <p style="color:var(--muted);font-size:13px">Fee Challan hamesha ek A4 page par 3 copies print hota hai: <b>School Copy · Parent Copy · Record Copy</b>.</p>
     <button class="btn-primary" onclick="saveSettings()">Save Printer &amp; Formats (Permanent)</button>
@@ -659,7 +676,13 @@ function renderSettings(c){
       <div class="field"><label>Tagline</label><input id="set_tagline" value="${esc(st.tagline||'')}"></div>
       <div class="field"><label>Address</label><input id="set_address" value="${esc(st.address||'')}"></div>
       <div class="field"><label>Phone</label><input id="set_phone" value="${esc(st.phone||'')}"></div>
-      <div class="field"><label>Theme colour</label><input id="set_theme" type="color" value="${esc(st.theme||'#0d9488')}"></div>
+      <div class="field"><label>Theme (5 themes)</label><select id="set_themeName">${Object.keys(THEMES).map(t=>`<option ${st.themeName===t?'selected':''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label>Dark mode</label><select id="set_darkMode"><option value="false" ${!st.darkMode?'selected':''}>Off</option><option value="true" ${st.darkMode?'selected':''}>On</option></select></div>
+      <div class="field"><label>Theme colour (custom)</label><input id="set_theme" type="color" value="${esc(st.theme||'#0d9488')}"></div>
+      <div class="field"><label>Session</label><input id="set_session" value="${esc(st.session||'2026-27')}"></div>
+      <div class="field"><label>Holidays (comma separated YYYY-MM-DD)</label><input id="set_holidays" value="${esc((st.holidays||[]).join(', '))}"></div>
+      <div class="field"><label>ID card tagline</label><input id="set_idCardTagline" value="${esc(st.idCardTagline||'')}"></div>
+      <div class="field"><label>ID card validity</label><input id="set_idCardValidity" value="${esc(st.idCardValidity||'')}"></div>
       <div class="field"><label>Paper size</label><select id="set_paperSize">${['A4','A5','Letter','Card','Thermal'].map(n=>`<option ${String(st.paperSize||'A4')===n?'selected':''}>${n}</option>`).join('')}</select></div>
       <div class="field"><label>Employee ID prefix</label><input id="set_empPrefix" value="${esc(st.empPrefix||'EMP')}"></div>
       <div class="field"><label>Employee ID starting number</label><input id="set_empStart" type="number" value="${esc(st.empStart||1)}"></div>
@@ -672,16 +695,16 @@ function renderSettings(c){
     </div>
     <button class="btn-primary" onclick="saveSettings()">Save Settings</button>
   </div>
-  ${S.me.role==='Admin'?`<div class="panel"><h3>Office Logins</h3>
+  ${['Admin','Head Teacher'].includes(S.me.role)?`<div class="panel"><h3>Users & Roles (Head Teacher / Admin create & assign)</h3>
     ${simpleTable(['Name','Username','Role','Active','Actions'],(S.users||[]).map(u=>[esc(u.name),esc(u.username),esc(u.role),u.active===false?pill('Inactive'):pill('Active'),
       u.id===S.me.id?'':`<button class="btn-sm" onclick="toggleUser('${u.id}',${u.active===false})">${u.active===false?'Enable':'Disable'}</button> <button class="btn-sm" onclick="resetUserPassword('${u.id}','${esc(u.username)}')">Reset Password</button>`]))}
     <h4>Create office login</h4><div class="grid2">
       <div class="field"><label>Name</label><input id="nu_name"></div>
-      <div class="field"><label>Role</label><select id="nu_role"><option>Principal</option><option>Accountant</option><option>Reception</option><option>Admin</option></select></div>
+      <div class="field"><label>Role</label><select id="nu_role">${['Principal','Vice Principal','Head Teacher','Coordinator Matric Branch','Coordinator Junior Branch','Coordinator Female Branch','Accountant','Reception','Admin'].map(r=>`<option>${r}</option>`).join('')}</select></div>
       <div class="field"><label>Username</label><input id="nu_user"></div>
       <div class="field"><label>Password</label><input id="nu_pass" type="password"></div>
     </div><button class="btn-primary" onclick="createOfficeUser()">Create Login</button>
-    <p style="color:var(--muted);font-size:13px">Teacher logins are created in the Teachers module, with their class assignment.</p>
+    <p style="color:var(--muted);font-size:13px">Teacher logins are created in the Teachers module, with their class assignment. Coordinators are branch-scoped: Matric Class 9-12, Junior Nursery-Class 8, Female Girls portion. New users appear automatically as login tiles.</p>
   </div>
   <div class="panel"><h3>Sample Data &amp; Backup</h3>
     <button onclick="sampleData('load')">Load Sample Data</button>
@@ -700,7 +723,9 @@ function renderSettings(c){
 let pendingLogo=null;
 async function saveSettings(){
   const body={};
-  for(const k of ['schoolName','tagline','address','phone','theme','empPrefix','schoolStart'])body[k]=$('#set_'+k).value;
+  for(const k of ['schoolName','tagline','address','phone','theme','empPrefix','schoolStart','themeName','session','idCardTagline','idCardValidity']){const el=$('#set_'+k);if(el)body[k]=el.value;}
+  body.darkMode=($('#set_darkMode')||{}).value==='true';
+  body.holidays=(($('#set_holidays')||{}).value||'').split(',').map(x=>x.trim()).filter(Boolean);
   body.empStart=Number($('#set_empStart').value||1);
   body.graceMinutes=Number($('#set_graceMinutes').value||0);
   body.printFormats={};for(const [k] of PRINT_DOCS){const el=$('#set_fmt_'+k);body.printFormats[k]=el?Number(el.value||1):printFormatFor(k);}
@@ -791,7 +816,7 @@ function printDoc(type,id){
     'body{font-family:Courier New,monospace} .doc{max-width:420px;margin:auto;border:1px dashed #333;padding:18px} h1{font-size:20px;text-align:center} table{width:100%} td{padding:5px}'
   ];
   const paperSizes={A4:'A4 portrait',A5:'A5 portrait',Letter:'Letter portrait',Card:'85mm 54mm',Thermal:'80mm auto'};
-  const paper=isChallan?'A4 landscape':(paperSizes[st.paperSize]||paperSizes.A4);
+  const paper=(type==='challan')?'A4 landscape':(paperSizes[st.paperSize]||paperSizes.A4);
   const copies=Math.min(10,Math.max(1,Number(st.printerCopies||1)));
   const makeDoc=label=>`<div class="doc">
     ${label?`<div class="copy-label">${esc(label)}</div>`:''}
@@ -817,4 +842,109 @@ function printDoc(type,id){
   w.document.close();
 }
 function printRows(pairs){return `<table>${pairs.map(([k,v])=>`<tr><td><b>${esc(k)}</b></td><td>${esc(v==null?'':v)}</td></tr>`).join('')}</table>`;}
+/* ---------- Full-system extras ---------- */
+function heroScene(){return `<svg class="hero-svg" viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#fef9c3"/></linearGradient><linearGradient id="bld" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8fafc"/><stop offset="1" stop-color="#cbd5e1"/></linearGradient></defs><rect width="800" height="260" fill="url(#sky)"/><circle cx="690" cy="45" r="30" fill="#fde047"/><rect y="205" width="800" height="55" fill="#16a34a"/><rect x="240" y="70" width="320" height="140" fill="url(#bld)" stroke="#94a3b8"/><polygon points="220,72 400,20 580,72" fill="#0f766e"/><rect x="375" y="150" width="50" height="60" fill="#92400e"/>${[0,1,2,3].map(i=>`<rect x="${265+i*70}" y="95" width="42" height="36" fill="#38bdf8" stroke="#fff"/>`).join('')}<circle cx="120" cy="150" r="42" fill="#15803d"/><rect x="114" y="180" width="12" height="35" fill="#92400e"/><circle cx="680" cy="150" r="42" fill="#15803d"/><rect x="674" y="180" width="12" height="35" fill="#92400e"/></svg>`;}
+async function markAllPresent(){
+  const students=filtered('students');const [p,cls,sec]=(attClass||'').split('|');
+  const list=students.filter(s=>s.portion===p&&s.className===cls&&(s.section||'A')===sec);
+  for(const s of list){const ex=(S.attendance||[]).find(a=>a.studentId===s.id&&a.date===attDate);
+    const body={studentId:s.id,studentName:s.name,portion:s.portion,className:s.className,section:s.section,date:attDate,status:'Present'};
+    try{if(ex)await api('/api/attendance/'+ex.id,{method:'PUT',body:JSON.stringify(body)});else await api('/api/attendance',{method:'POST',body:JSON.stringify(body)});}catch(e){}}
+  toast('Whole class marked Present and saved.');await reload();
+}
+function feeTools(){return `<div class="toolbar"><button class="btn-primary" onclick="generateChallans()">Auto-Generate Monthly Challans</button><button onclick="printAllChallans()">Print All Challans (3 Copies Each)</button><span style="color:var(--muted)">Name par click = fee details · WhatsApp button parent ko ready message kholta hai, Send aap dabayein ge.</span></div>`;}
+async function generateChallans(){
+  const month=prompt('Month (YYYY-MM):',new Date().toISOString().slice(0,7));if(!month)return;
+  let made=0;
+  for(const s of filtered('students').filter(x=>x.status!=='Left')){
+    if((S.fees||[]).some(f=>f.studentId===s.id&&f.month===month))continue;
+    try{await api('/api/fees',{method:'POST',body:JSON.stringify({studentId:s.id,studentName:s.name,portion:s.portion,className:s.className,section:s.section,month,total:Number(s.monthlyFee||0),paid:0,concession:0,lateFine:0,dueDate:month+'-10',status:'Pending'})});made++;}catch(e){}
+  }
+  toast(made+' challan(s) generated for '+month+'. Accountant ko bhi show honge.');await reload();
+}
+function printAllChallans(){const fees=filtered('fees');if(!fees.length)return toast('No fee records.');fees.slice(0,30).forEach((f,i)=>setTimeout(()=>printDoc('challan',f.id),i*700));}
+function feeDetails(id){const f=S.fees.find(x=>x.id===id);if(!f)return;const bal=Math.max(0,Number(f.total||0)+Number(f.lateFine||0)-Number(f.concession||0)-Number(f.paid||0));
+  document.body.insertAdjacentHTML('beforeend',`<div class="modal-bg" id="modalBg"><div class="modal"><h3>Fee Details — ${esc(f.studentName)}</h3>
+  ${simpleTable(['Detail','Value'],[['Class',esc(f.portion+' '+f.className+' '+(f.section||''))],['Month',esc(f.month)],['Total',money(f.total)],['Paid',money(f.paid)],['Concession',money(f.concession)],['Late Fine',money(f.lateFine)],['Balance',money(bal)],['Due Date',esc(f.dueDate)],['Status',pill(f.status)]])}
+  <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap"><button onclick="whatsappFee('${f.id}')">WhatsApp Parent</button><button onclick="printDoc('challan','${f.id}')">Print Challan (3 Copies)</button><button class="btn-primary" onclick="closeModal()">Close</button></div></div></div>`);}
+function whatsappFee(id){const f=S.fees.find(x=>x.id===id);if(!f)return;const s=(S.students||[]).find(x=>x.id===f.studentId);
+  const bal=Math.max(0,Number(f.total||0)+Number(f.lateFine||0)-Number(f.concession||0)-Number(f.paid||0));
+  const phone=String((s&&s.phone)||'').replace(/\D/g,'').replace(/^0/,'92');
+  const msg=encodeURIComponent(`Assalamualaikum, ${S.settings.schoolName}: ${f.studentName} (${f.className}) ki ${f.month} fee ${money(bal)} pending hai. Due date: ${f.dueDate}. Shukriya.`);
+  window.open('https://wa.me/'+phone+'?text='+msg,'_blank');}
+function studentTools(){return `<div class="toolbar"><button onclick="bulkImportStudents()">Bulk Import Students (CSV)</button><button onclick="promoteClass()">Bulk Promotion</button><button onclick="printClassIdCards()">Print Whole-Class ID Card Sheet</button></div>`;}
+async function bulkImportStudents(){
+  const text=prompt('CSV paste karein: Name,Portion,Class,Section,Roll,Father,Phone,MonthlyFee (har line ek student)');if(!text)return;
+  let made=0;
+  for(const line of text.split('\n').map(x=>x.trim()).filter(Boolean)){
+    const p=line.split(',').map(x=>x.trim());if(p[0].toLowerCase()==='name')continue;
+    try{await api('/api/students',{method:'POST',body:JSON.stringify({name:p[0],portion:p[1]||'Boys',className:p[2]||'Class 1',section:p[3]||'A',rollNo:Number(p[4]||0),fatherName:p[5]||'',phone:p[6]||'',monthlyFee:Number(p[7]||0),status:'Active',admissionDate:today()})});made++;}catch(e){}
+  }
+  toast(made+' student(s) imported.');await reload();
+}
+async function promoteClass(){
+  const from=prompt('kis class ko promote karein? (e.g. Class 5)');if(!from)return;
+  const classes=S.settings.classes||[];const idx=classes.indexOf(from);const to=classes[idx+1];
+  if(!to)return toast('Agli class nahi mili.');
+  if(!confirm(from+' ke saaray students '+to+' mein promote kar dein?'))return;
+  let n=0;for(const s of filtered('students').filter(x=>x.className===from)){try{await api('/api/students/'+s.id,{method:'PUT',body:JSON.stringify({...s,className:to})});n++;}catch(e){}}
+  toast(n+' student(s) promoted to '+to+'.');await reload();
+}
+function printClassIdCards(){const list=filtered('students');if(!list.length)return toast('No students.');list.slice(0,40).forEach((s,i)=>setTimeout(()=>printDoc('idcard',s.id),i*700));}
+function positionsPanel(){
+  const by={};for(const e of filtered('exams')){const k=e.studentId;by[k]=by[k]||{name:e.studentName,cls:e.portion+' '+e.className,tot:0,obt:0};by[k].tot+=Number(e.totalMarks||0);by[k].obt+=Number(e.obtained||0);}
+  const rows=Object.values(by).map(x=>({...x,pct:x.tot?Math.round(x.obt/x.tot*100):0})).sort((a,b)=>b.pct-a.pct);
+  if(!rows.length)return '';
+  return `<div class="panel"><h3>Class Positions</h3>${simpleTable(['Position','Student','Class','Marks','%','Grade'],rows.map((x,i)=>[i+1,esc(x.name),esc(x.cls),x.obt+' / '+x.tot,x.pct+'%',grade(x.pct)]))}</div>`;
+}
+function payrollTools(){return `<div class="toolbar"><button class="btn-primary" onclick="generateSalaries()">Generate Monthly Salaries (Absent Deduction)</button><span style="color:var(--muted)">Salaries sirf Principal ko show hoti hain. Principal Approve kare to Accountant ko show hongi, Accountant Pay karega. Saturday/Sunday aur holidays par deduction nahi.</span></div>`;}
+function workingDays(month){
+  const [y,m]=month.split('-').map(Number);const days=new Date(y,m,0).getDate();const hol=new Set(S.settings.holidays||[]);let wd=0;
+  for(let d=1;d<=days;d++){const dt=new Date(y,m-1,d);const iso=dt.toISOString().slice(0,10);if(dt.getDay()!==0&&dt.getDay()!==6&&!hol.has(iso))wd++;}
+  return wd;
+}
+async function generateSalaries(){
+  const month=prompt('Month (YYYY-MM):',new Date().toISOString().slice(0,7));if(!month)return;
+  const wd=workingDays(month);let made=0;
+  for(const t of filtered('teachers')){
+    if((S.payroll||[]).some(p=>p.teacherId===t.id&&p.month===month))continue;
+    const absent=(S.staffAttendance||[]).filter(a=>a.teacherId===t.id&&String(a.date).startsWith(month)&&a.status==='Absent').length;
+    const basic=Number(t.salary||0);const ded=wd?Math.round(basic/wd*absent):0;
+    try{await api('/api/payroll',{method:'POST',body:JSON.stringify({teacherId:t.id,teacherName:t.name,employeeId:t.employeeId,portion:t.portion,month,basic,allowances:0,deductions:ded,absentDays:absent,workingDays:wd,net:basic-ded,status:'Pending'})});made++;}catch(e){}
+  }
+  toast(made+' salary record(s) generated. Principal approve karein ge.');await reload();
+}
+async function salaryAction(id,status){const p=S.payroll.find(x=>x.id===id);if(!p)return;
+  try{await api('/api/payroll/'+id,{method:'PUT',body:JSON.stringify({...p,status,paidDate:status==='Paid'?today():p.paidDate})});
+  toast(status==='Approved'?'Salary approved, Accountant ko bhej di gayi.':'Salary paid mark ho gayi.');await reload();}catch(e){toast(e.message);}}
+function expenseReport(){
+  const month=new Date().toISOString().slice(0,7);const rows=filtered('expenses').filter(e=>String(e.date).startsWith(month));
+  const by={};rows.forEach(e=>by[e.category]=(by[e.category]||0)+Number(e.amount||0));
+  return `<div class="panel"><h3>Month-End Expense Report (${month}) — Accountant</h3>${simpleTable(['Category','Total'],Object.entries(by).map(([k,v])=>[esc(k),money(v)]))}<p><b>Grand Total: ${money(rows.reduce((s,e)=>s+Number(e.amount||0),0))}</b></p><button onclick="exportCsv('expenses')">Export Expenses CSV</button> <button onclick="printDoc('reports')">Print Report</button></div>`;
+}
+function staffReportTools(){
+  const month=new Date().toISOString().slice(0,7);
+  const rows=(S.teachers||[]).map(t=>{const a=(S.staffAttendance||[]).filter(x=>x.teacherId===t.id&&String(x.date).startsWith(month));
+    return [esc(t.name),esc(t.employeeId||''),a.filter(x=>x.status==='Present').length,a.filter(x=>x.status==='Late').length,a.filter(x=>x.status==='Absent').length,a.filter(x=>x.status==='Leave').length];});
+  return `<div class="panel"><h3>Principal Portal — Month-End Staff Report (${month})</h3>
+  <div class="toolbar"><button class="btn-primary" onclick="autoAbsent()">Mark Auto-Absent (missed working days)</button><span style="color:var(--muted)">Saturday/Sunday aur Settings holidays exclude hain.</span></div>
+  ${simpleTable(['Teacher','Employee ID','Present','Late','Absent','Leave'],rows)}</div>`;
+}
+async function autoAbsent(){
+  const month=new Date().toISOString().slice(0,7);const [y,m]=month.split('-').map(Number);
+  const hol=new Set(S.settings.holidays||[]);const upto=Math.min(new Date().getDate()-1,new Date(y,m,0).getDate());let made=0;
+  for(const t of S.teachers||[]){
+    for(let d=1;d<=upto;d++){const dt=new Date(y,m-1,d);const iso=dt.toISOString().slice(0,10);
+      if(dt.getDay()===0||dt.getDay()===6||hol.has(iso))continue;
+      if((S.staffAttendance||[]).some(a=>a.teacherId===t.id&&a.date===iso))continue;
+      try{await api('/api/staffAttendance',{method:'POST',body:JSON.stringify({teacherId:t.id,teacherName:t.name,employeeId:t.employeeId,portion:t.portion,date:iso,status:'Absent'})});made++;}catch(e){}
+    }
+  }
+  toast(made+' auto-Absent record(s) ban gaye.');await reload();
+}
+async function returnBook(id){const r=S.libraryIssues.find(x=>x.id===id);if(!r)return;
+  const late=Math.max(0,Math.round((new Date(today())-new Date(r.dueDate))/86400000));const fine=late*10;
+  try{await api('/api/libraryIssues/'+id,{method:'PUT',body:JSON.stringify({...r,status:'Returned',returnDate:today(),fine})});
+  toast('Book returned.'+(fine?' Late fine: '+money(fine):''));await reload();}catch(e){toast(e.message);}}
+
 boot();
