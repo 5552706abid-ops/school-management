@@ -959,14 +959,14 @@ const COORDINATOR_MODULES = [
   "attendance", "exams", "timetable", "library", "homework", "events",
   "notices", "leaves", "staffAttendance", "inquiries", "reports",
 ];
-const ROLES: Record<string, { password: string; modules: string[]; desc: string }> = {
-  Admin: { password: "admin123", modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key).filter((k) => k !== "payroll"), "reports", "activity", "trash", "settings"], desc: "Full control (salaries stay with the Principal)" },
-  Principal: { password: "principal123", modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key), "reports", "activity"], desc: "All modules, staff attendance, salary approval and reports" },
-  "Vice Principal": { password: "viceprincipal123", modules: ["dashboard", "alerts", "messages", "students", "teachers", "fees", "attendance", "exams", "timetable", "library", "transport", "events", "notices", "leaves", "staffAttendance", "homework", "inquiries", "expenses", "reports", "activity"], desc: "Supports the Principal — staff attendance and expenses report" },
-  Coordinator: { password: "coordinator123", modules: COORDINATOR_MODULES, desc: "Both portions, or one portion assigned by Admin in Users" },
-  Teacher: { password: "teacher123", modules: ["dashboard", "alerts", "messages", "students", "fees", "attendance", "exams", "timetable", "library", "homework", "events", "notices", "leaves", "staffAttendance"], desc: "Own in-charge class fees, attendance and teaching-class results" },
-  Accountant: { password: "accounts123", modules: ["dashboard", "alerts", "messages", "students", "fees", "payroll", "accounts", "expenses", "reports"], desc: "Fee challans, approved salaries, expenses, finance reports and teacher messages" },
-  Reception: { password: "reception123", modules: ["dashboard", "alerts", "messages", "students", "fees", "transport", "library", "inquiries", "notices", "events", "leaves"], desc: "Admissions, fees, front desk and teacher messages" },
+const ROLES: Record<string, { modules: string[]; desc: string }> = {
+  Admin: { modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key).filter((k) => k !== "payroll"), "reports", "activity", "trash", "settings"], desc: "Full control (salaries stay with the Principal)" },
+  Principal: { modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key), "reports", "activity"], desc: "All modules, staff attendance, salary approval and reports" },
+  "Vice Principal": { modules: ["dashboard", "alerts", "messages", "students", "teachers", "fees", "attendance", "exams", "timetable", "library", "transport", "events", "notices", "leaves", "staffAttendance", "homework", "inquiries", "expenses", "reports", "activity"], desc: "Supports the Principal — staff attendance and expenses report" },
+  Coordinator: { modules: COORDINATOR_MODULES, desc: "Both portions, or one portion assigned by Admin in Users" },
+  Teacher: { modules: ["dashboard", "alerts", "messages", "students", "fees", "attendance", "exams", "timetable", "library", "homework", "events", "notices", "leaves", "staffAttendance"], desc: "Own in-charge class fees, attendance and teaching-class results" },
+  Accountant: { modules: ["dashboard", "alerts", "messages", "students", "fees", "payroll", "accounts", "expenses", "reports"], desc: "Fee challans, approved salaries, expenses, finance reports and teacher messages" },
+  Reception: { modules: ["dashboard", "alerts", "messages", "students", "fees", "transport", "library", "inquiries", "notices", "events", "leaves"], desc: "Admissions, fees, front desk and teacher messages" },
 };
 
 const DEFAULT_SETTINGS: Record<string, string> = {
@@ -1125,7 +1125,7 @@ function sampleData(): { module: string; data: string }[] {
   }
   const teacherNames = ["Sir Imran Shahid", "Miss Saima Tariq", "Sir Naveed Akhtar", "Miss Rabia Khan", "Sir Faisal Mehmood", "Miss Shazia Bibi", "Sir Adnan Raza", "Miss Farah Naz", "Qari Muhammad Bilal", "Ustadha Maryam Siddiqui"];
   const teacherPortions = ["boys", "girls", "boys", "girls", "boys", "girls", "boys", "girls", "boys", "girls"];
-  // Sample teachers each get their own login (password: teacher123,
+  // Sample teachers each get their own login (random password each,
   // stored hashed on the server) and one in-charge class, so individual
   // teacher login can be tested straight after loading sample data.
   const teacherUsernames = ["imran.shahid", "saima.tariq", "naveed.akhtar", "rabia.khan", "faisal.mehmood", "shazia.bibi", "adnan.raza", "farah.naz", "muhammad.bilal", "maryam.siddiqui"];
@@ -1153,7 +1153,7 @@ function sampleData(): { module: string; data: string }[] {
     classTeacherOf: CLASSES[2 + i] ?? "",
     inChargeClasses: JSON.stringify([`${teacherPortions[i] ?? "boys"}|${CLASSES[2 + i] ?? "Class 1"}|`]),
     teachingAssignments: JSON.stringify(teacherTeaching[i] ?? []),
-    username: teacherUsernames[i] ?? `teacher${i + 1}`, loginPassword: "teacher123", loginActive: "Yes",
+    username: teacherUsernames[i] ?? `teacher${i + 1}`, loginPassword: generatePassword(), loginActive: "Yes",
     address: "", designation: i === 0 ? "Senior Teacher" : "Teacher", department: i >= 8 ? "Islamic Studies" : "Academics", cnic: "", documentExpiry: "", contractExpiry: "", leaveBalance: String(12 - i), appraisal: i % 3 === 0 ? "Excellent" : "Very Good", appraisalNotes: "", bankAccount: `PK36MEZN000${1000 + i}`, status: "Active",
   }));
   students.forEach((s, i) => {
