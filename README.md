@@ -41,8 +41,9 @@ The live site is https://school-management-brown-five.vercel.app/
    variables in `.env.example`) so the first-seeded office logins do
    not use the well-known defaults.
 4. Open the site. You get the original login screen with the 6 office
-   tiles. First login (fresh database): click **Admin**, password
-   `admin123` (or your `INITIAL_ADMIN_PASSWORD`).
+   tiles. First login (fresh database): click **Admin**, password you set in
+   `INITIAL_ADMIN_PASSWORD` before first deploy (seller: set a strong
+   unique password per customer and hand it over privately).
 5. **Immediately change every default password** in Settings/Users
    (Admin, Principal, Vice Principal, Coordinator, Accountant,
    Reception), then add teachers with their
