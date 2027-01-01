@@ -3899,10 +3899,10 @@ export function App() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]" style={{ ["--accent" as string]: settings.theme, ...darkVars }}>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8">
+      <div className="lg:flex lg:items-start">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-96 lg:shrink-0 lg:py-7 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
-          <div className="px-4 pt-4 lg:px-3 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
+        <aside className="lg:w-[440px] lg:shrink-0 lg:py-5 lg:border-r lg:border-[var(--border)] lg:self-start lg:sticky lg:top-0 overflow-hidden lg:flex lg:flex-col lg:h-screen lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+          <div className="px-4 pt-4 lg:px-6 lg:pt-1 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
               <p className="font-display text-xl font-extrabold leading-tight truncate">{settings.schoolName}</p>
@@ -3937,16 +3937,13 @@ export function App() {
                 catch { flash("Could not change theme mode."); }
               }}>{darkActive ? <Sun size={16} /> : <Moon size={16} />}</button>
           </div>
-          <div className="hidden lg:block px-4 pt-4 lg:shrink-0">
-            <img src={campusImg} alt="School campus with students and the school bus" className="h-44 w-full object-cover rounded-[1.5rem] border border-[var(--border)] shadow-md" loading="lazy" />
-          </div>
-          <div className="px-4 pt-3 lg:px-3 lg:shrink-0" role="group" aria-label="Portion switcher">
+          <div className="px-4 pt-3 lg:px-6 lg:pt-4 lg:shrink-0" role="group" aria-label="Portion switcher">
             <p className="text-[11px] font-extrabold tracking-wide text-[var(--dim)] mb-1.5">PORTION / WING</p>
-            <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
+            <div className="grid grid-cols-3 gap-1.5">
               {allowedPortions.length > 1 && (
                 <button type="button" aria-label="Show All Portions" aria-pressed={effectivePortion === "all"}
                   onClick={() => switchPortion("all")}
-                  className={`flex items-center gap-2 px-3.5 py-3.5 min-h-14 rounded-xl text-[15px] font-bold border ${effectivePortion === "all" ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
+                  className={`flex items-center justify-center gap-1.5 px-2 py-2 min-h-11 rounded-xl text-[13px] font-bold border ${effectivePortion === "all" ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
                   style={effectivePortion === "all" ? { background: settings.theme } : undefined}>
                   <Layers size={16} />All Portions
                   <span className={`ml-auto text-[11px] px-1.5 rounded-full ${effectivePortion === "all" ? "bg-white/25" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
@@ -3960,7 +3957,7 @@ export function App() {
                 return (
                   <button key={x.key} type="button" aria-label={`Show ${portionDisplayName(settings, x.key)}`} aria-pressed={active}
                     onClick={() => switchPortion(x.key)}
-                    className={`flex items-center gap-2 px-3.5 py-3.5 min-h-14 rounded-xl text-[15px] font-bold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
+                    className={`flex items-center justify-center gap-1.5 px-2 py-2 min-h-11 rounded-xl text-[13px] font-bold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
                     style={{ ...portionPillStyle(x.key), ...(active ? { boxShadow: `0 0 0 2px ${x.color}` } : { opacity: 0.75 }) }}>
                     <x.icon size={16} style={active ? undefined : { color: x.color }} />
                     <span className="truncate">{portionDisplayName(settings, x.key)}</span>
@@ -3975,7 +3972,7 @@ export function App() {
               </p>
             )}
           </div>
-          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-2.5 px-4 py-4 lg:px-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain sidebar-scroll`}>
+          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-1.5 px-4 py-3 lg:px-5 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain sidebar-scroll`}>
             {navItems.map((n, navIdx) => (
               <div key={n.key} className="flex items-center min-w-0 lg:w-full lg:flex-wrap">
                 {(() => {
@@ -3988,12 +3985,12 @@ export function App() {
                   const group = groupOf(n.key);
                   const firstOfGroup = navItems.findIndex((x) => groupOf(x.key) === group) === navIdx;
                   return firstOfGroup ? (
-                    <span className="hidden lg:block w-full px-4 pt-5 pb-1.5 text-[11px] font-extrabold tracking-widest text-[var(--dim)] uppercase" aria-hidden="true">{group}</span>
+                    <span className="hidden lg:block w-full px-4 pt-4 pb-1 text-[11px] font-extrabold tracking-widest text-[var(--dim)] uppercase" aria-hidden="true">{group}</span>
                   ) : null;
                 })()}
                 <button type="button" aria-label={n.label}
                   onClick={() => goView(n.key)}
-                  className={`flex items-center gap-3 px-5 py-4 min-h-14 rounded-2xl text-[17px] font-semibold leading-tight text-left flex-1 min-w-0 ${view === n.key ? "text-white shadow-md" : "bg-[var(--surface)] border border-[var(--border)] lg:border-0 lg:bg-transparent hover:bg-[var(--surface2)]"}`}
+                  className={`flex items-center gap-3 px-5 py-4 lg:min-h-16 rounded-2xl text-[17px] font-semibold leading-tight text-left flex-1 min-w-0 ${view === n.key ? "text-white shadow-md" : "bg-[var(--surface)] border border-[var(--border)] lg:border-0 lg:bg-transparent hover:bg-[var(--surface2)]"}`}
                   style={view === n.key ? { background: settings.theme } : undefined}>
                   <n.icon size={20} />{n.label}
                   {pinned.includes(n.key) && <Star size={12} fill="currentColor" />}
@@ -4022,7 +4019,7 @@ export function App() {
           {/* Desktop: Logout at the bottom of the sidebar. On phone the
               sidebar is the top bar, so Logout moves to the bottom of
               the page instead (see end of <main>). */}
-          <div className="hidden lg:block px-3 pb-1 pt-2 lg:shrink-0 lg:sticky lg:bottom-0" style={{ background: "linear-gradient(180deg, transparent, var(--surface2) 35%)" }}>
+          <div className="hidden lg:block px-5 pb-1 pt-2 lg:shrink-0 lg:sticky lg:bottom-0" style={{ background: "linear-gradient(180deg, transparent, var(--surface2) 35%)" }}>
             <button type="button" aria-label="Logout" onClick={logout}
               className="w-full flex items-center justify-center gap-2 px-4 py-4 min-h-14 rounded-2xl bg-red-600 text-white text-base font-extrabold shadow-md transition hover:bg-red-700 active:scale-[0.99]">
               <LogOut size={18} />Logout
@@ -4031,7 +4028,7 @@ export function App() {
           </div>
         </aside>
 
-        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-2 main-scroll ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
+        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-10 main-scroll ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
           {notice && <div role="status" className="mb-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-white" style={{ background: settings.theme }}>{notice}</div>}
 
           {view === "dashboard" && (
