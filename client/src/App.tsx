@@ -34,8 +34,8 @@ const MONTHS = ["January", "February", "March", "April", "May", "June", "July", 
    are kept and read as Unassigned (see normalizePortion) so Admin can
    assign them to Boys or Girls — nothing is deleted. */
 const PORTIONS = [
-  { key: "boys", name: "Boys Portion", short: "Boys", color: "#1d4ed8", icon: GraduationCap, nameKey: "portionBoysName", enabledKey: "portionBoysEnabled" },
-  { key: "girls", name: "Girls Portion", short: "Girls", color: "#be185d", icon: Flower2, nameKey: "portionGirlsName", enabledKey: "portionGirlsEnabled" },
+  { key: "boys", name: "Boys Portion", short: "Boys", color: "#1e40af", light: "#dbeafe", border: "#93c5fd", icon: GraduationCap, nameKey: "portionBoysName", enabledKey: "portionBoysEnabled" },
+  { key: "girls", name: "Girls Portion", short: "Girls", color: "#9d174d", light: "#fce7f3", border: "#f9a8d4", icon: Flower2, nameKey: "portionGirlsName", enabledKey: "portionGirlsEnabled" },
 ];
 /* ---------- Themes (Settings picker) ----------
    settings.themeName picks a full palette; settings.theme keeps the
@@ -111,6 +111,19 @@ function portionDisplayName(settings: Record<string, string>, value: string | un
 function portionColor(value: string | undefined): string {
   const key = normalizePortion(value);
   return PORTIONS.find((x) => x.key === key)?.color ?? (key === "shared" ? "#475569" : "#b45309");
+}
+/* Har jagah Boys light blue, Girls light pink — light background,
+   dark readable text. portionColor() is the dark text/accent. */
+function portionLight(value: string | undefined): string {
+  const key = normalizePortion(value);
+  return PORTIONS.find((x) => x.key === key)?.light ?? (key === "shared" ? "#e2e8f0" : "#fef3c7");
+}
+function portionBorder(value: string | undefined): string {
+  const key = normalizePortion(value);
+  return PORTIONS.find((x) => x.key === key)?.border ?? (key === "shared" ? "#cbd5e1" : "#fcd34d");
+}
+function portionPillStyle(value: string | undefined) {
+  return { background: portionLight(value), color: portionColor(value), border: `1px solid ${portionBorder(value)}` };
 }
 
 /* ---------- Teacher in-charge classes ----------
@@ -621,7 +634,7 @@ function StudentAvatar({ d, className = "w-11 h-11", rounded = "rounded-xl", col
   return (
     <span aria-hidden="true"
       className={`${className} ${rounded} grid place-items-center font-extrabold text-white shrink-0`}
-      style={{ background: color ?? portionColor(d.portion) }}>
+      style={color ? { background: color } : portionPillStyle(d.portion || d.gender)}>
       {initialsOf(name)}
     </span>
   );
@@ -1637,12 +1650,12 @@ function StudentIdCard({ rec, settings, format }: {
      format, Modern Landscape/Portrait included. Unassigned falls
      back to the Settings ID card colour. */
   const portionKey = normalizePortion(d.portion);
-  const color = portionKey === "boys" ? "#1d4ed8"
-    : portionKey === "girls" ? "#db2777"
+  const color = portionKey === "boys" ? "#1e40af"
+    : portionKey === "girls" ? "#9d174d"
     : (settings.idCardColor || "").trim()
       || ID_FORMAT_COLORS[format - 1] || settings.theme || "#065f46";
-  const tint = portionKey === "boys" ? "#eff6ff"
-    : portionKey === "girls" ? "#fdf2f8" : "#ffffff";
+  const tint = portionKey === "boys" ? "#dbeafe"
+    : portionKey === "girls" ? "#fce7f3" : "#ffffff";
   const logo = logoFor(settings, d.portion);
   const tagline = (settings.idCardTagline || "").trim() || settings.tagline || "";
   const validity = (settings.idCardValidity || "").trim()
@@ -2278,7 +2291,7 @@ function InChargeField(props: {
         <div className="flex flex-wrap gap-1.5 mb-2">
           {selected.map((entry) => (
             <span key={entry} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white"
-              style={{ background: portionColor(entry.split("|")[0]) }}>
+              style={{ ...portionPillStyle(entry.split("|")[0]) }}>
               {inChargeLabel(settings, entry)}
               <button type="button" aria-label={`Remove in-charge ${inChargeLabel(settings, entry)}`}
                 onClick={() => toggle(entry)} className="p-0.5"><X size={12} /></button>
@@ -2311,7 +2324,7 @@ function InChargeField(props: {
                       aria-label={`In-charge of ${className} section ${section} ${portionDisplayName(settings, portion)}`}
                       aria-pressed={on} onClick={() => toggle(entry)}
                       className={`px-2.5 py-1.5 rounded-lg text-xs font-extrabold border ${on ? "text-white border-transparent" : "border-[var(--border)] bg-[var(--surface2)]"}`}
-                      style={on ? { background: portionColor(portion) } : undefined}>
+                      style={on ? portionPillStyle(portion) : undefined}>
                       {section}
                     </button>
                   );
@@ -2378,7 +2391,7 @@ function TeachingField(props: {
         <div className="flex flex-wrap gap-1.5 mb-2">
           {selected.map((e) => (
             <span key={e} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white"
-              style={{ background: portionColor(e.split("|")[0]) }}>
+              style={{ ...portionPillStyle(e.split("|")[0]) }}>
               {teachingLabel(settings, e)}
               <button type="button" aria-label={`Remove teaching ${teachingLabel(settings, e)}`}
                 onClick={() => remove(e)} className="p-0.5"><X size={12} /></button>
@@ -3534,7 +3547,7 @@ export function App() {
             <p className="text-base sm:text-lg font-semibold text-white drop-shadow max-w-lg mt-2">School Management System — students, teachers, fees, attendance, exams and timetable in one place. Click your name to sign in; a teacher opens straight into their own in-charge class.</p>
             <div className="flex flex-wrap gap-1.5 mt-3">
               {PORTIONS.map((x) => (
-                <span key={x.key} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white shadow" style={{ background: x.color }}>
+                <span key={x.key} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white shadow" style={portionPillStyle(x.key)}>
                   <x.icon size={12} />{portionDisplayName(settings, x.key)}
                 </span>
               ))}
@@ -3666,12 +3679,12 @@ export function App() {
                     key: k, label: portionDisplayName(settings, k),
                   }))].map((tab) => {
                   const active = loginPortion === tab.key;
-                  const color = tab.key === "all" ? settings.theme : portionColor(tab.key);
+                  const color = tab.key === "all" ? settings.theme : portionLight(tab.key);
                   return (
                     <button key={tab.key} type="button" aria-label={`Show ${tab.label} teachers`} aria-pressed={active}
                       onClick={() => setLoginPortion(tab.key)}
                       className={`px-3.5 py-2 rounded-full text-xs font-extrabold border ${active ? "text-white border-transparent shadow" : "bg-[var(--surface2)] border-[var(--border)] text-[var(--dim)]"}`}
-                      style={active ? { background: color } : undefined}>
+                      style={active ? { background: color, color: tab.key === "all" ? "#fff" : portionColor(tab.key), border: `1px solid ${tab.key === "all" ? color : portionBorder(tab.key)}` } : undefined}>
                       {tab.label}
                     </button>
                   );
@@ -3701,7 +3714,7 @@ export function App() {
                           `${subtitle} • ${portionDisplayName(settings, t.portion)}`)}
                         className="flex items-start gap-3 text-left rounded-[1.75rem] border-2 border-[var(--border)] bg-[var(--surface2)] p-5 shadow-sm transition hover:shadow-md active:scale-[0.99]">
                         <span className="w-14 h-14 rounded-full grid place-items-center text-white font-display text-lg font-extrabold shadow shrink-0"
-                          style={{ background: `linear-gradient(135deg, ${portionColor(t.portion)}, var(--gold))` }} aria-hidden="true">
+                          style={{ background: portionLight(t.portion), color: portionColor(t.portion), border: `1px solid ${portionBorder(t.portion)}` }} aria-hidden="true">
                           {initialsOf(t.name)}
                         </span>
                         <span className="min-w-0">
@@ -3709,7 +3722,7 @@ export function App() {
                           <span className="flex flex-wrap gap-1 mt-1.5">
                             {t.entries.length ? t.entries.map((e) => (
                               <span key={e} className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white"
-                                style={{ background: portionColor(e.split("|")[0]) }}>
+                                style={{ ...portionPillStyle(e.split("|")[0]) }}>
                                 {inChargeTileLabel(e)}
                               </span>
                             )) : (
@@ -3973,7 +3986,7 @@ export function App() {
                   <button key={x.key} type="button" aria-label={`Show ${portionDisplayName(settings, x.key)}`} aria-pressed={active}
                     onClick={() => switchPortion(x.key)}
                     className={`flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl text-[13px] font-bold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
-                    style={active ? { background: x.color } : undefined}>
+                    style={{ ...portionPillStyle(x.key), ...(active ? { boxShadow: `0 0 0 2px ${x.color}` } : { opacity: 0.75 }) }}>
                     <x.icon size={16} style={active ? undefined : { color: x.color }} />
                     <span className="truncate">{portionDisplayName(settings, x.key)}</span>
                     <span className={`ml-auto text-[11px] px-1.5 rounded-full shrink-0 ${active ? "bg-white/25" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>{count}</span>
@@ -4075,7 +4088,7 @@ export function App() {
             <section>
               <div className="flex flex-wrap items-center gap-3 mb-6">
                 <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight flex-1">{teacherFeesView ? "Fees (My Class)" : teacherResultsView ? "Results" : teacherTimetableView ? "My Timetable" : teacherStaffView ? "My Attendance" : cfg.label}
-                  <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle" style={{ background: effectivePortion === "all" ? settings.theme : portionColor(effectivePortion) }}>{portionLabel}</span>
+                  <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle" style={effectivePortion === "all" ? { background: settings.theme, color: "#fff" } : portionPillStyle(effectivePortion)}>{portionLabel}</span>
                   <span className="text-sm font-semibold text-[var(--dim)] ml-2">{filtered.length} records</span></h2>
                 <button type="button" className={btnGhost} aria-label={`Export ${cfg.label} CSV`}
                   onClick={() => download(`${cfg.key}.csv`, toCsv(byModule(cfg.key).map((r) => ({ ...r.d, photo: studentPhotoOf(r.d) ? "Yes" : "", portion: normalizePortion(r.d.portion) || "unassigned" }))), "text/csv")}>
@@ -4144,7 +4157,7 @@ export function App() {
                         aria-label={`${portionDisplayName(settings, x.key)} students`}
                         onClick={() => switchPortion(x.key)}
                         className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-extrabold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
-                        style={active ? { background: x.color } : undefined}>
+                        style={{ ...portionPillStyle(x.key), ...(active ? { boxShadow: `0 0 0 2px ${x.color}` } : { opacity: 0.75 }) }}>
                         <x.icon size={16} style={active ? undefined : { color: x.color }} />
                         {portionDisplayName(settings, x.key)} ({count})
                       </button>
@@ -4614,7 +4627,8 @@ export function App() {
                             {cfg.cols.map((c) => (
                               <td key={c} className="px-3 py-2.5 whitespace-nowrap">
                                 {c === "status" ? <StatusPill value={rec.d.status ?? ""} />
-                                  : c === "portion" ? <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold text-white whitespace-nowrap" style={{ background: portionColor(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
+                                  : c === "gender" ? <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold whitespace-nowrap" style={portionPillStyle(rec.d.gender)}>{rec.d.gender || "—"}</span>
+                                  : c === "portion" ? <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold text-white whitespace-nowrap" style={{ ...portionPillStyle(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
                                   : (cfg.key === "students" || cfg.key === "inquiries") && c === cfg.titleKey ? (
                                     <span className="inline-flex items-center gap-2.5 font-bold">
                                       <StudentAvatar d={rec.d} className="w-10 h-12" rounded="rounded-lg" />
@@ -4645,11 +4659,11 @@ export function App() {
                           )}
                           <div className="flex-1 min-w-0">
                             <p className="font-bold truncate">{rec.d[cfg.titleKey] || "—"}
-                              <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold text-white align-middle" style={{ background: portionColor(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
+                              <span className="ml-2 inline-block px-2 py-0.5 rounded-full text-[10px] font-bold text-white align-middle" style={{ ...portionPillStyle(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
                             </p>
                             <p className="text-xs text-[var(--dim)]">{cfg.subKeys.map((k) => rec.d[k]).filter(Boolean).join(" • ")}</p>
                           </div>
-                          <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold text-white mr-1.5" style={{ background: portionColor(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
+                          <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-bold text-white mr-1.5" style={{ ...portionPillStyle(rec.d.portion) }}>{portionDisplayName(settings, rec.d.portion)}</span>
             {rec.d.status && <StatusPill value={rec.d.status} />}
                         </div>
                         <p className="text-xs text-[var(--dim)] mt-1.5">
@@ -4826,7 +4840,7 @@ export function App() {
               <h3 className="font-display text-lg sm:text-xl font-extrabold flex-1">
                 Add Attendance — {attClass}
                 <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle"
-                  style={{ background: effectivePortion === "all" ? settings.theme : portionColor(effectivePortion) }}>
+                  style={effectivePortion === "all" ? { background: settings.theme, color: "#fff" } : portionPillStyle(effectivePortion)}>
                   {portionLabel}
                 </span>
               </h3>
@@ -4877,7 +4891,7 @@ export function App() {
           <form onSubmit={submitForm} className="mx-auto max-w-2xl bg-[var(--surface)] rounded-3xl p-5 my-6">
             <div className="flex items-center mb-4">
               <h3 className="font-display text-lg font-extrabold flex-1">{editing ? "Edit" : "Add"} {cfg.singular}
-                <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle" style={{ background: portionColor(form.portion) }}>{portionDisplayName(settings, form.portion)}</span>
+                <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle" style={{ ...portionPillStyle(form.portion) }}>{portionDisplayName(settings, form.portion)}</span>
               </h3>
               <button type="button" aria-label="Close form" onClick={() => setFormOpen(false)} className={btnGhost}><X size={16} /></button>
             </div>
@@ -5609,7 +5623,7 @@ function GlobalSearch({ records, query, setQuery, close, settings, go }: {
                   className="text-left rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3.5 py-2.5">
                   <span className="flex items-center gap-2">
                     <span className="font-bold text-sm flex-1 truncate">{recordTitle(r)}</span>
-                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full text-white shrink-0" style={{ background: portionColor(r.d.portion) }}>{portionDisplayName(settings, r.d.portion)}</span>
+                    <span className="text-[11px] font-bold px-2 py-0.5 rounded-full text-white shrink-0" style={{ ...portionPillStyle(r.d.portion) }}>{portionDisplayName(settings, r.d.portion)}</span>
                     <span className="text-[11px] font-bold px-2 py-0.5 rounded-full text-white shrink-0" style={{ background: settings.theme }}>{moduleLabel(r.module)}</span>
                   </span>
                   <span className="block text-xs text-[var(--dim)] truncate mt-0.5">
@@ -6798,7 +6812,7 @@ function FeeNameListPanel(props: {
             const sum = summaryOf(s);
             const open = openId === s.id;
             return (
-              <div key={s.id} className={`rounded-2xl border bg-[var(--surface2)] ${open ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
+              <div key={s.id} className="rounded-2xl border" style={{ background: portionLight(s.d.portion || s.d.gender), borderColor: open ? portionColor(s.d.portion || s.d.gender) : portionBorder(s.d.portion || s.d.gender), color: "#1f2937" }}>
                 <button type="button" aria-label={`Fee details of ${s.d.name}`} aria-expanded={open}
                   onClick={() => setOpenId(open ? null : s.id)}
                   className="w-full flex items-center gap-2.5 px-3 py-2.5 text-left">
@@ -6807,7 +6821,7 @@ function FeeNameListPanel(props: {
                   <span className="flex-1 min-w-0">
                     <strong className="block leading-tight truncate">{idx + 1}. {s.d.name}</strong>
                     <span className="block text-xs text-[var(--dim)]">
-                      Roll {s.d.roll || "—"} • {s.d.className}{s.d.section ? `-${s.d.section}` : ""} • {portionDisplayName(settings, s.d.portion)}
+                      Roll {s.d.roll || "—"} • {s.d.className}{s.d.section ? `-${s.d.section}` : ""} <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold align-middle" style={portionPillStyle(s.d.portion || s.d.gender)}>{portionDisplayName(settings, s.d.portion)}</span>
                       {sum.list.length ? ` • Total ${cur} ${sum.total.toLocaleString()} • Paid ${cur} ${sum.paid.toLocaleString()}` : ""}
                     </span>
                   </span>
@@ -7109,7 +7123,7 @@ function TeacherResultsPanel(props: {
               <div className="flex flex-wrap items-center gap-2">
                 <strong className="font-display flex-1">{teachingLabel(settings, c.entry)}</strong>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white"
-                  style={{ background: portionColor(c.entry.split("|")[0]) }}>
+                  style={{ ...portionPillStyle(c.entry.split("|")[0]) }}>
                   {portionDisplayName(settings, c.entry.split("|")[0])}
                 </span>
               </div>
@@ -7406,7 +7420,7 @@ function AllClassesOverview(props: {
           <button key={p} type="button" aria-label={`Filter classes: ${portionDisplayName(settings, p)}`}
             aria-pressed={active} onClick={() => props.onPortion(p)}
             className={`px-3 py-2 rounded-xl text-[13px] font-extrabold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
-            style={active ? { background: portionColor(p) } : undefined}>
+            style={{ ...portionPillStyle(p), ...(active ? { boxShadow: `0 0 0 2px ${portionColor(p)}` } : { opacity: 0.75 }) }}>
             {portionDisplayName(settings, p)}
           </button>
         );
@@ -7431,7 +7445,7 @@ function AllClassesOverview(props: {
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-display text-2xl font-extrabold flex-1 min-w-44">{selected.label}</h2>
           <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white"
-            style={{ background: portionColor(selected.portion) }}>
+            style={{ ...portionPillStyle(selected.portion) }}>
             {portionDisplayName(settings, selected.portion)}
           </span>
         </div>
@@ -7499,7 +7513,7 @@ function AllClassesOverview(props: {
                       {serial}
                     </span>
                     <span className="flex-1 min-w-0">
-                      <strong className="block leading-tight truncate">{rec.d.name}</strong>
+                      <strong className="block leading-tight truncate">{rec.d.name} <span className="inline-block px-2 py-0.5 rounded-full text-[10px] font-extrabold align-middle" style={portionPillStyle(rec.d.portion || rec.d.gender)}>{portionDisplayName(settings, rec.d.portion)}</span></strong>
                       <span className="block text-xs text-[var(--dim)]">
                         Roll {rec.d.roll || "—"}{rec.d.admissionNo ? ` • ${rec.d.admissionNo}` : ""}
                       </span>
@@ -7675,7 +7689,7 @@ function AllClassesOverview(props: {
           <div key={portion || "unassigned"} className="mt-4">
             {groupPortions.length > 1 && (
               <h3 className="font-display font-extrabold flex items-center gap-2 mb-2">
-                <span className="w-3 h-3 rounded-full" style={{ background: portionColor(portion) }} />
+                <span className="w-3 h-3 rounded-full" style={{ ...portionPillStyle(portion) }} />
                 {portionDisplayName(settings, portion)}
                 <span className="text-sm font-semibold text-[var(--dim)]">
                   {group.length} classes • {group.reduce((s, c) => s + c.total, 0)} students •{" "}
@@ -7692,7 +7706,7 @@ function AllClassesOverview(props: {
                   <span className="flex items-center gap-2">
                     <span className="font-display text-lg font-extrabold flex-1 leading-tight">{c.label}</span>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold text-white shrink-0"
-                      style={{ background: portionColor(c.portion) }}>
+                      style={{ ...portionPillStyle(c.portion) }}>
                       {portionDisplayName(settings, c.portion)}
                     </span>
                   </span>
@@ -7794,7 +7808,7 @@ function TodaysPeriods({ settings, periods, onOpen }: {
                   ? { borderColor: settings.theme, background: "var(--surface)" }
                   : isNext ? { borderColor: "#d97706", background: "var(--surface)" } : undefined}>
                 <p className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white" style={{ background: portionColor(r.d.portion) }}>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white" style={{ ...portionPillStyle(r.d.portion) }}>
                     Period {r.d.period || "?"}
                   </span>
                   {isCurrent && <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white" style={{ background: settings.theme }}>NOW</span>}
@@ -7919,7 +7933,7 @@ function TimetablePanel(props: {
                           disabled={!isOffice}
                           onClick={() => isOffice && props.onEdit(r)}
                           className="block w-full text-left rounded-lg px-2 py-1.5 text-white mb-1 disabled:opacity-100"
-                          style={{ background: tab === "class" ? portionColor(portion) : settings.theme }}>
+                          style={tab === "class" ? portionPillStyle(portion) : { background: settings.theme, color: "#fff" }}>
                           {cellContent(r)}
                         </button>
                       )) : tab === "class" && isOffice ? (
@@ -7965,7 +7979,7 @@ function TimetablePanel(props: {
                       aria-label={`${day} period ${r.d.period} ${r.d.subject} ${r.d.teacher}${isOffice ? " edit" : ""}`}
                       onClick={() => isOffice && props.onEdit(r)}
                       className="text-left rounded-xl px-3 py-2.5 text-white disabled:opacity-100"
-                      style={{ background: tab === "class" ? portionColor(portion) : settings.theme }}>
+                      style={tab === "class" ? portionPillStyle(portion) : { background: settings.theme, color: "#fff" }}>
                       <span className="block text-[11px] font-extrabold opacity-85">Period {r.d.period}</span>
                       {cellContent(r)}
                     </button>
@@ -8346,7 +8360,7 @@ function TeacherAccountsPanel(props: {
                     aria-label={`View ${t.d.name}, ${parseInCharge(t.d).length ? parseInCharge(t.d).map(inChargeTileLabel).join(", ") : "no in-charge class"}`}
                     className="flex items-center gap-3 text-left flex-1 min-w-44">
                     <span className="w-12 h-12 rounded-full grid place-items-center text-white font-display font-extrabold shadow shrink-0"
-                      style={{ background: `linear-gradient(135deg, ${portionColor(t.d.portion)}, var(--gold))` }} aria-hidden="true">
+                      style={{ background: portionLight(t.d.portion), color: portionColor(t.d.portion), border: `1px solid ${portionBorder(t.d.portion)}` }} aria-hidden="true">
                       {initialsOf(t.d.name ?? "?")}
                     </span>
                     <span className="min-w-0">
@@ -8354,7 +8368,7 @@ function TeacherAccountsPanel(props: {
                       <span className="flex flex-wrap gap-1 mt-1">
                         {parseInCharge(t.d).length ? parseInCharge(t.d).map((e) => (
                           <span key={e} className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white"
-                            style={{ background: portionColor(e.split("|")[0]) }}>
+                            style={{ ...portionPillStyle(e.split("|")[0]) }}>
                             {inChargeTileLabel(e)}
                           </span>
                         )) : (
@@ -8690,7 +8704,7 @@ function OfficeUsersPanel(props: {
                 onClick={() => props.onProfile(t)}
                 className="flex items-start gap-3 text-left rounded-[1.5rem] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-sm transition hover:shadow-md active:scale-[0.99]">
                 <span className="w-14 h-14 rounded-full grid place-items-center text-white font-display text-lg font-extrabold shadow shrink-0"
-                  style={{ background: `linear-gradient(135deg, ${portionColor(t.d.portion)}, var(--gold))` }} aria-hidden="true">
+                  style={{ background: portionLight(t.d.portion), color: portionColor(t.d.portion), border: `1px solid ${portionBorder(t.d.portion)}` }} aria-hidden="true">
                   {initialsOf(t.d.name ?? "?")}
                 </span>
                 <span className="min-w-0">
@@ -8698,7 +8712,7 @@ function OfficeUsersPanel(props: {
                   <span className="flex flex-wrap gap-1 mt-1.5">
                     {entries.length ? entries.map((e) => (
                       <span key={e} className="px-2 py-0.5 rounded-full text-[11px] font-extrabold text-white"
-                        style={{ background: portionColor(e.split("|")[0]) }}>
+                        style={{ ...portionPillStyle(e.split("|")[0]) }}>
                         {inChargeTileLabel(e)}
                       </span>
                     )) : (
@@ -10429,16 +10443,16 @@ function Dashboard(props: {
           return (
             <button key={x.key} type="button" aria-label={`Open ${portionDisplayName(settings, x.key)} dashboard`}
               aria-pressed={active} onClick={() => props.onPortion(active ? "all" : x.key)}
-              className={`text-left rounded-[2rem] p-5 border-2 bg-[var(--surface)] overflow-hidden shadow-lg transition hover:-translate-y-1 hover:shadow-xl ${active ? "" : "border-[var(--border)]"}`}
-              style={active ? { borderColor: x.color } : undefined}>
+              className="text-left rounded-[2rem] p-5 border-2 overflow-hidden shadow-lg transition hover:-translate-y-1 hover:shadow-xl"
+              style={{ background: x.light, borderColor: active ? x.color : x.border, color: "#1f2937" }}>
               <img src={PORTION_IMAGES[x.key]?.src} alt={PORTION_IMAGES[x.key]?.alt ?? portionDisplayName(settings, x.key)}
                 className="-mx-5 -mt-5 mb-4 h-24 sm:h-28 w-[calc(100%+2.5rem)] max-w-none object-cover" loading="lazy" />
               <span className="flex items-center gap-2">
-                <span className="w-10 h-10 rounded-2xl grid place-items-center text-white shrink-0" style={{ background: x.color }}>
+                <span className="w-10 h-10 rounded-2xl grid place-items-center text-white shrink-0" style={portionPillStyle(x.key)}>
                   <x.icon size={20} />
                 </span>
                 <span className="font-display text-xl sm:text-2xl font-extrabold tracking-tight flex-1">{portionDisplayName(settings, x.key)}</span>
-                {active && <span className="text-[11px] font-extrabold px-2 py-1 rounded-full text-white" style={{ background: x.color }}>VIEWING</span>}
+                {active && <span className="text-[11px] font-extrabold px-2 py-1 rounded-full text-white" style={portionPillStyle(x.key)}>VIEWING</span>}
               </span>
               <span className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-3 text-sm">
                 <span className="text-[var(--dim)]">Students</span><strong className="text-right">{stu}</strong>
@@ -10514,7 +10528,7 @@ function Dashboard(props: {
               onClick={() => { if (g.portion) props.onPortion(g.portion); props.go(g.go); }}
               className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] shadow-lg text-left h-40 sm:h-48 group transition hover:shadow-xl">
               <img src={g.src} alt={g.alt} className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: g.pos ?? "center" }} loading="lazy" />
-              <span className="absolute inset-x-0 bottom-0 px-5 pt-10 pb-4 text-white font-display text-2xl font-extrabold drop-shadow" style={{ background: `linear-gradient(transparent, ${settings.theme}e6)` }}>
+              <span className="absolute inset-x-0 bottom-0 px-5 pt-10 pb-4 font-display text-2xl font-extrabold" style={g.portion ? { background: `linear-gradient(transparent, ${portionLight(g.portion)}f2)`, color: portionColor(g.portion) } : { background: `linear-gradient(transparent, ${settings.theme}e6)`, color: "#fff" }}>
                 {g.label} →
               </span>
             </button>
@@ -10758,7 +10772,7 @@ function Reports({ records, settings, cur, reportType, setReportType, portionLab
   return (
     <section>
       <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight mb-1">Reports
-        <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold text-white align-middle" style={{ background: settings.theme }}>{portionLabel}</span>
+        <span className="ml-2 inline-block px-2.5 py-1 rounded-full text-[11px] font-bold align-middle" style={portionView === "boys" || portionView === "girls" ? portionPillStyle(portionView) : { background: settings.theme, color: "#fff" }}>{portionLabel}</span>
       </h2>
       <p className="text-sm text-[var(--dim)] mb-3">Reports follow the portion switcher — pick Boys or Girls above for that wing only, or All Portions for combined totals.</p>
       <div className="flex flex-wrap gap-2 mb-3">
@@ -11361,9 +11375,9 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
             </p>
             <div className="grid sm:grid-cols-2 gap-5">
               {PORTIONS.map((x) => (
-                <div key={x.key} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-3">
+                <div key={x.key} className="rounded-2xl border p-3" style={{ background: x.light, borderColor: x.border, color: "#1f2937" }}>
                   <p className="flex items-center gap-2 font-display font-extrabold text-sm mb-2">
-                    <span className="w-8 h-8 rounded-xl grid place-items-center text-white" style={{ background: x.color }}><x.icon size={16} /></span>
+                    <span className="w-8 h-8 rounded-xl grid place-items-center text-white" style={portionPillStyle(x.key)}><x.icon size={16} /></span>
                     {x.short}
                     <span className="ml-auto text-[11px] text-[var(--dim)]">
                       {records.filter((r) => r.module === "students" && normalizePortion(r.d.portion) === x.key).length} students •{" "}
@@ -11376,7 +11390,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                   <button type="button" aria-label={`Toggle ${x.short} portion enabled`}
                     onClick={() => set(x.enabledKey, draft[x.enabledKey] === "off" ? "on" : "off")}
                     className={`mt-2 w-full px-3 py-2 rounded-xl text-sm font-bold border ${draft[x.enabledKey] !== "off" ? "text-white border-transparent" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
-                    style={draft[x.enabledKey] !== "off" ? { background: x.color } : undefined}>
+                    style={draft[x.enabledKey] !== "off" ? portionPillStyle(x.key) : undefined}>
                     {draft[x.enabledKey] !== "off" ? "Portion ON" : "Portion OFF (hidden, data kept)"}
                   </button>
                 </div>
@@ -11408,7 +11422,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                           <button key={x.key} type="button" aria-label={`Toggle ${draft[x.nameKey] || x.name} access for ${roleName}`}
                             onClick={() => toggleRolePortion(roleName, x.key)}
                             className={`px-3 py-1.5 rounded-full text-xs font-bold border ${on ? "text-white border-transparent" : "border-[var(--border)] bg-[var(--surface2)] text-[var(--dim)]"}`}
-                            style={on ? { background: x.color } : undefined}>
+                            style={on ? portionPillStyle(x.key) : undefined}>
                             {draft[x.nameKey] || x.name}{on ? " ✓" : ""}
                           </button>
                         );
@@ -11522,7 +11536,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                 {ID_FORMAT_NAMES.map((n, i) => <option key={n} value={String(i + 1)}>{i + 1}. {n}</option>)}
               </select>
               <span className="block mt-1 font-semibold">
-                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name. Boys cards print blue and Girls cards print pink in every format. Every ID card prints at exactly 3.2 × 2.1 inch (portrait: 2.1 × 3.2 inch).
+                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name. Boys cards print light blue and Girls cards print light pink in every format. Every ID card prints at exactly 3.2 × 2.1 inch (portrait: 2.1 × 3.2 inch).
               </span>
             </label>
             {formatField("printFormat", "Print Report Format")}
