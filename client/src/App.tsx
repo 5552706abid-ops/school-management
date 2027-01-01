@@ -1633,8 +1633,16 @@ function StudentIdCard({ rec, settings, format }: {
   const d = rec.d;
   const landscape = idCardLandscape(format);
   const modern = format === 2 || format === 5 || format === 8 || format === 9;
-  const color = (settings.idCardColor || "").trim()
-    || ID_FORMAT_COLORS[format - 1] || settings.theme || "#065f46";
+  /* Portion colours: Boys card blue, Girls card pink — in every
+     format, Modern Landscape/Portrait included. Unassigned falls
+     back to the Settings ID card colour. */
+  const portionKey = normalizePortion(d.portion);
+  const color = portionKey === "boys" ? "#1d4ed8"
+    : portionKey === "girls" ? "#db2777"
+    : (settings.idCardColor || "").trim()
+      || ID_FORMAT_COLORS[format - 1] || settings.theme || "#065f46";
+  const tint = portionKey === "boys" ? "#eff6ff"
+    : portionKey === "girls" ? "#fdf2f8" : "#ffffff";
   const logo = logoFor(settings, d.portion);
   const tagline = (settings.idCardTagline || "").trim() || settings.tagline || "";
   const validity = (settings.idCardValidity || "").trim()
@@ -1705,7 +1713,7 @@ function StudentIdCard({ rec, settings, format }: {
     <div style={{
       display: "flex", alignItems: "center", gap: 6, flexShrink: 0,
       padding: landscape ? "4px 8px" : "5px 7px 4px",
-      background: modern ? `linear-gradient(120deg, ${color}, ${color}cc)` : "#fff",
+      background: modern ? `linear-gradient(120deg, ${color}, ${color}cc)` : tint,
       color: modern ? "#fff" : "#111",
       borderBottom: modern ? "none" : `2px double ${color}`,
       fontFamily: modern ? "system-ui, sans-serif" : "Georgia, serif",
@@ -1736,7 +1744,7 @@ function StudentIdCard({ rec, settings, format }: {
     <div style={{
       display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6,
       padding: "2.5px 8px", fontSize: 6.8, fontWeight: 700, flexShrink: 0,
-      background: modern ? color : "#f8fafc", color: modern ? "#fff" : color,
+      background: modern ? color : tint, color: modern ? "#fff" : color,
       borderTop: modern ? "none" : `1.5px solid ${color}`,
     }}>
       <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{validity}</span>
@@ -1749,7 +1757,7 @@ function StudentIdCard({ rec, settings, format }: {
         width: landscape ? `${ID_CARD_W_IN}in` : `${ID_CARD_H_IN}in`,
         height: landscape ? `${ID_CARD_H_IN}in` : `${ID_CARD_W_IN}in`,
         maxWidth: "none", margin: "0 auto", boxSizing: "border-box",
-        background: "#fff", color: "#111", overflow: "hidden",
+        background: tint, color: "#111", overflow: "hidden",
         display: "flex", flexDirection: "column",
         borderRadius: modern ? 10 : 5,
         border: modern ? `1.5px solid ${color}` : `2px solid ${color}`,
@@ -11514,7 +11522,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                 {ID_FORMAT_NAMES.map((n, i) => <option key={n} value={String(i + 1)}>{i + 1}. {n}</option>)}
               </select>
               <span className="block mt-1 font-semibold">
-                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name. Every ID card prints at exactly 3.2 × 2.1 inch (portrait: 2.1 × 3.2 inch).
+                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name. Boys cards print blue and Girls cards print pink in every format. Every ID card prints at exactly 3.2 × 2.1 inch (portrait: 2.1 × 3.2 inch).
               </span>
             </label>
             {formatField("printFormat", "Print Report Format")}
