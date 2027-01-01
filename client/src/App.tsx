@@ -1381,6 +1381,17 @@ function usbPrinterId(device: UsbPrinterDevice): string {
 }
 const PRINTER_TYPES = ["Thermal", "A4", "ID Card Printer", "Other"];
 const PAPER_SIZES = ["A4", "A5", "Letter", "Card", "Thermal 80mm"];
+/* Student ID card physical print size: exactly 3.2 x 2.1 inch
+   (landscape); portrait formats print 2.1 x 3.2 inch. */
+const ID_CARD_W_IN = 3.2;
+const ID_CARD_H_IN = 2.1;
+const ID_CARD_SIZE_LABEL = "3.2 \u00d7 2.1 inch";
+function idCardLandscape(format: number): boolean {
+  return format !== 6 && format !== 8;
+}
+function paperLabel(paper: string): string {
+  return paper === "Card" ? `Card (${ID_CARD_SIZE_LABEL})` : paper;
+}
 const PRINT_DOCS = [
   { kind: "challan", label: "Fee Challan" },
   { kind: "reportcard", label: "Report Card" },
@@ -1432,15 +1443,17 @@ function printerForDoc(settings: Record<string, string>, kind: string): PrinterP
 }
 function paperPageSize(paper: string): string {
   return paper === "A5" ? "A5" : paper === "Letter" ? "Letter"
-    : paper === "Card" ? "86mm 54mm" : paper === "Thermal 80mm" ? "80mm auto" : "A4";
+    : paper === "Card" ? `${ID_CARD_W_IN}in ${ID_CARD_H_IN}in`
+    : paper === "Thermal 80mm" ? "80mm 297mm" : "A4";
 }
 function paperWidthPx(paper: string): number {
   return paper === "A5" ? 559 : paper === "Letter" ? 816
-    : paper === "Card" ? 460 : paper === "Thermal 80mm" ? 340 : 794;
+    : paper === "Card" ? Math.round(ID_CARD_W_IN * 96)
+    : paper === "Thermal 80mm" ? 340 : 794;
 }
 function printerSummary(printer?: PrinterProfile): string {
   return printer
-    ? `${printer.name}${printer.connection === "USB" ? " (USB)" : ""} • ${printer.type} • ${printer.paper} • ${printer.copies} cop${printer.copies === 1 ? "y" : "ies"} • ${printer.margin}mm margins`
+    ? `${printer.name}${printer.connection === "USB" ? " (USB)" : ""} • ${printer.type} • ${paperLabel(printer.paper)} • ${printer.copies} cop${printer.copies === 1 ? "y" : "ies"} • ${printer.margin}mm margins`
     : "No printer profile selected — browser defaults (A4, 1 copy)";
 }
 type PrintPageOpts = { pageSize?: string; copies?: number; margin?: number };
@@ -1451,24 +1464,64 @@ type PrintPageOpts = { pageSize?: string; copies?: number; margin?: number };
 function challanPageOpts(printer?: PrinterProfile): PrintPageOpts {
   return { pageSize: "A4 landscape", copies: 1, margin: Math.min(printer?.margin ?? 8, 10) };
 }
-function pageOptsFor(kind: string, printer?: PrinterProfile): PrintPageOpts | undefined {
-  return kind === "challan" ? challanPageOpts(printer) : undefined;
+function pageOptsFor(kind: string, printer?: PrinterProfile, format?: number): PrintPageOpts | undefined {
+  if (kind === "challan") return challanPageOpts(printer);
+  if (kind === "idcard") {
+    const landscape = idCardLandscape(format ?? 9);
+    /* Dedicated card printer: the page itself is the card, no margins.
+       On a normal A4 printer the card still prints at exactly
+       3.2 x 2.1 inch in the middle of the A4 page. */
+    if (printer?.paper === "Card" || printer?.type === "ID Card Printer") {
+      return {
+        pageSize: landscape ? `${ID_CARD_W_IN}in ${ID_CARD_H_IN}in` : `${ID_CARD_H_IN}in ${ID_CARD_W_IN}in`,
+        copies: printer?.copies ?? 1, margin: 0,
+      };
+    }
+    return { pageSize: "A4", copies: printer?.copies ?? 1, margin: Math.min(printer?.margin ?? 10, 12) };
+  }
+  if (kind === "idcards") {
+    /* Whole-class sheet always on A4 so every card keeps its exact
+       3.2 x 2.1 inch size with cut lines between cards. */
+    return { pageSize: "A4", copies: printer?.copies ?? 1, margin: Math.min(printer?.margin ?? 10, 10) };
+  }
+  if (kind === "timetable") {
+    return { pageSize: printer?.paper === "Letter" ? "Letter landscape" : "A4 landscape",
+      copies: printer?.copies ?? 1, margin: Math.min(printer?.margin ?? 10, 10) };
+  }
+  return undefined;
 }
 /* Wraps print HTML in a full file applying the printer profile:
    @page paper size + margins, and the document repeated for copies. */
 function wrapPrintHtml(title: string, bodyHtml: string, printer?: PrinterProfile, opts?: PrintPageOpts): string {
-  const copies = opts?.copies ?? printer?.copies ?? 1;
+  const copies = Math.min(20, Math.max(1, opts?.copies ?? printer?.copies ?? 1));
   const margin = opts?.margin ?? printer?.margin ?? 10;
   const size = opts?.pageSize ?? paperPageSize(printer?.paper ?? "A4");
-  const narrow = printer?.paper === "Thermal 80mm" ? "max-width:72mm;margin:0 auto;"
-    : printer?.paper === "Card" ? "max-width:82mm;margin:0 auto;" : "";
+  const narrow = printer?.paper === "Thermal 80mm" && !opts?.pageSize
+    ? "max-width:72mm;margin:0 auto;" : "";
   const pages = Array.from({ length: copies }, (_, i) =>
-    `<div class="print-copy"${i < copies - 1 ? ' style="page-break-after:always"' : ""}>${bodyHtml}</div>`).join("");
+    `<div class="print-copy"${i < copies - 1 ? ' style="break-after:page;page-break-after:always"' : ""}>${bodyHtml}</div>`).join("");
   return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>`
-    + `<style>@page{size:${size};margin:${margin}mm}body{font-family:system-ui;margin:0;color:#111;`
-    + `-webkit-print-color-adjust:exact;print-color-adjust:exact}img{max-width:100%}`
-    + `.print-copy{${narrow}}</style></head><body>${pages}`
-    + `<script>window.addEventListener("load",function(){setTimeout(function(){window.print()},200)})</`
+    + `<style>@page{size:${size};margin:${margin}mm}`
+    + `*{box-sizing:border-box}html,body{margin:0;padding:0}`
+    + `body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#111;`
+    + `-webkit-print-color-adjust:exact;print-color-adjust:exact}`
+    + `img{max-width:100%}table{border-collapse:collapse;width:100%}`
+    + `thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}`
+    + `.print-copy{${narrow}}`
+    + `@media print{.print-copy:last-child{break-after:auto;page-break-after:auto}}`
+    + `</style></head><body>${pages}`
+    /* Wait for logo/student photos, then open the dialog once —
+       printing before images load gave blank logo/photo boxes. */
+    + `<script>(function(){var done=false;function go(){if(done)return;done=true;`
+    + `window.focus();window.print();}`
+    + `window.addEventListener("afterprint",function(){if(window.opener)setTimeout(function(){window.close()},300)});`
+    + `function ready(){var imgs=[].slice.call(document.images||[]);`
+    + `var waits=imgs.filter(function(i){return !i.complete}).map(function(i){`
+    + `return new Promise(function(r){i.onload=r;i.onerror=r})});`
+    + `Promise.race([Promise.all(waits),new Promise(function(r){setTimeout(r,1800)})])`
+    + `.then(function(){setTimeout(go,120)})}`
+    + `if(document.readyState==="complete")ready();else window.addEventListener("load",ready);`
+    + `setTimeout(go,3500);})()</`
     + `script></body></html>`;
 }
 function docPrintHtml(settings: Record<string, string>, kind: string, title: string, bodyHtml: string): string {
@@ -1484,28 +1537,31 @@ function docPrintHtml(settings: Record<string, string>, kind: string, title: str
    Returns false only if the browser blocked both routes, so the
    caller can fall back to downloading the print file. */
 function openPrintDialog(html: string): boolean {
-  const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-  const win = window.open(url, "_blank");
-  if (win) {
-    window.setTimeout(() => URL.revokeObjectURL(url), 120000);
-    return true;
-  }
+  /* Open the window synchronously inside the click so popup
+     blockers allow it, then write the print file into it. */
+  try {
+    const win = window.open("", "_blank");
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      return true;
+    }
+  } catch { /* fall through to the iframe route */ }
   try {
     const frame = document.createElement("iframe");
     frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0";
-    frame.src = url;
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden";
+    frame.srcdoc = html;
+    /* The print file's own script opens the dialog once images are
+       ready — do not call print() here as well (double dialog). */
     frame.onload = () => {
-      try {
-        frame.contentWindow?.focus();
-        frame.contentWindow?.print();
-      } catch { /* dialog blocked; cleanup below still runs */ }
-      window.setTimeout(() => { frame.remove(); URL.revokeObjectURL(url); }, 120000);
+      try { frame.contentWindow?.focus(); } catch { /* focus is optional */ }
+      window.setTimeout(() => frame.remove(), 180000);
     };
     document.body.appendChild(frame);
     return true;
   } catch {
-    URL.revokeObjectURL(url);
     return false;
   }
 }
@@ -1556,7 +1612,7 @@ function challansPrintHtml(settings: Record<string, string>, cur: string, list: 
       </div>
     </div>`;
     const cutLine = `<div aria-hidden="true" style="position:relative;border-left:2px dashed #888;margin:4px 7px"><span style="position:absolute;top:-4px;left:-8px;font-size:12px;background:#fff;padding:0 1px">✂</span></div>`;
-    return `<div style="display:flex;width:100%;${pageIndex < list.length - 1 ? "page-break-after:always;" : ""}background:#fff">`
+    return `<div style="display:flex;width:100%;height:100%;box-sizing:border-box;${pageIndex < list.length - 1 ? "break-after:page;page-break-after:always;" : ""}background:#fff">`
       + CHALLAN_COPIES.map((label) => copyHtml(label)).join(cutLine)
       + `</div>`;
   }).join("");
@@ -1564,18 +1620,19 @@ function challansPrintHtml(settings: Record<string, string>, cur: string, list: 
 }
 
 
-/* ---------- Student ID card (formats 6-9) ----------
-   Classic / Modern x Portrait / Landscape. Every card carries the
-   school logo + school name, tagline, student photo (uploaded at
-   admission; initials until then), name, class/section, portion (Boys/Girls), roll no,
-   admission no, father name, parent mobile, blood group, session
-   and validity — colour/tagline/validity from Settings. */
+/* ---------- Student ID card (all 9 formats) ----------
+   Classic / Modern x Portrait / Landscape plus formats 1-5.
+   Every card prints at exactly 3.2 x 2.1 inch (landscape) or
+   2.1 x 3.2 inch (portrait, formats 6 and 8) — on a card printer
+   and on the whole-class A4 sheet alike. School logo + name,
+   student photo, class/section, portion, roll, admission no,
+   father name, parent mobile, blood group, session, validity. */
 function StudentIdCard({ rec, settings, format }: {
   rec: Rec; settings: Record<string, string>; format: number;
 }) {
   const d = rec.d;
-  const landscape = format === 7 || format === 9;
-  const modern = format === 8 || format === 9;
+  const landscape = idCardLandscape(format);
+  const modern = format === 2 || format === 5 || format === 8 || format === 9;
   const color = (settings.idCardColor || "").trim()
     || ID_FORMAT_COLORS[format - 1] || settings.theme || "#065f46";
   const logo = logoFor(settings, d.portion);
@@ -1586,124 +1643,142 @@ function StudentIdCard({ rec, settings, format }: {
     .map((w) => w[0]).slice(0, 2).join("").toUpperCase() || "?";
   const portion = portionDisplayName(settings, d.portion);
   const rows: [string, string][] = [
-    ["Class", `${d.className || "—"}${d.section ? ` - Section ${d.section}` : ""}`],
-    ["Portion", portion],
-    ["Roll No", d.roll || "—"],
-    ["Admission No", d.admissionNo || "—"],
-    ["Father Name", d.father || "—"],
-    ["Parent Mobile", d.phone || "—"],
-    ["Blood Group", d.bloodGroup || "—"],
-    ["Session", settings.session || "—"],
+    ["Class", `${d.className || "\u2014"}${d.section ? ` - ${d.section}` : ""}`],
+    ["Roll No", d.roll || "\u2014"],
+    ["Admission No", d.admissionNo || "\u2014"],
+    ["Father", d.father || "\u2014"],
+    ["Parent Mobile", d.phone || "\u2014"],
+    ["Blood / Session", `${d.bloodGroup || "\u2014"} / ${settings.session || "\u2014"}`],
   ];
   const studentPhoto = studentPhotoOf(d);
+  const photoW = landscape ? "0.72in" : "0.78in";
+  const photoH = landscape ? "0.9in" : "0.94in";
   const photo = studentPhoto ? (
     <img src={studentPhoto} alt={`Photo of ${d.name || "student"}`} style={{
-      width: landscape ? 104 : 118, height: landscape ? 124 : 140, flexShrink: 0,
-      borderRadius: modern ? 18 : 8, objectFit: "cover", display: "block",
-      border: `2px solid ${color}`, background: "#fff",
+      width: photoW, height: photoH, flexShrink: 0, boxSizing: "border-box",
+      borderRadius: modern ? 8 : 4, objectFit: "cover", display: "block",
+      border: `1.5px solid ${color}`, background: "#fff",
     }} />
   ) : (
     <div style={{
-      width: landscape ? 104 : 118, height: landscape ? 124 : 140, flexShrink: 0,
-      borderRadius: modern ? 18 : 8, background: modern
+      width: photoW, height: photoH, flexShrink: 0, boxSizing: "border-box",
+      borderRadius: modern ? 8 : 4, background: modern
         ? `linear-gradient(150deg, ${color}, ${color}b3)` : "#f1f5f9",
-      border: modern ? "none" : `2px solid ${color}`,
+      border: modern ? "none" : `1.5px solid ${color}`,
       color: modern ? "#fff" : color, display: "flex", flexDirection: "column",
-      alignItems: "center", justifyContent: "center", gap: 2,
+      alignItems: "center", justifyContent: "center", gap: 1,
     }}>
-      <span style={{ fontSize: 40, fontWeight: 800, lineHeight: 1 }}>{initials}</span>
-      <span style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1, opacity: 0.85 }}>STUDENT PHOTO</span>
+      <span style={{ fontSize: 17, fontWeight: 800, lineHeight: 1 }}>{initials}</span>
+      <span style={{ fontSize: 5.5, fontWeight: 700, letterSpacing: 0.6, opacity: 0.85 }}>STUDENT PHOTO</span>
     </div>
   );
   const detailRows = (
     <div style={{ flex: 1, minWidth: 0 }}>
       {rows.map(([k, v]) => (
         <div key={k} style={{
-          display: "flex", justifyContent: "space-between", gap: 8,
-          padding: landscape ? "2.5px 0" : "3.5px 0", fontSize: 12.5,
+          display: "flex", justifyContent: "space-between", gap: 5,
+          padding: "1.1px 0", fontSize: landscape ? 7.6 : 7.4, lineHeight: 1.25,
           borderBottom: "1px dotted #cbd5e1",
         }}>
           <span style={{ opacity: 0.65, whiteSpace: "nowrap" }}>{k}</span>
-          <strong style={{ textAlign: "right" }}>{v}</strong>
+          <strong style={{ textAlign: "right", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{v}</strong>
         </div>
       ))}
     </div>
   );
-  const header = modern ? (
-    <div style={{
-      background: `linear-gradient(120deg, ${color}, ${color}cc)`, color: "#fff",
-      padding: landscape ? "12px 16px" : "16px 16px 14px", textAlign: "center",
-    }}>
-      {logo
-        ? <img src={logo} alt={`${settings.schoolName} logo`}
-            style={{ width: 54, height: 54, objectFit: "contain", background: "#fff", borderRadius: 14, padding: 4, margin: "0 auto 6px", display: "block" }} />
-        : <div style={{ width: 54, height: 54, borderRadius: 14, background: "rgba(255,255,255,0.22)", margin: "0 auto 6px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, fontWeight: 800 }}>
-            {(settings.schoolName || "S").slice(0, 1)}
-          </div>}
-      <div style={{ fontSize: landscape ? 19 : 21, fontWeight: 800, lineHeight: 1.15 }}>{settings.schoolName}</div>
-      {tagline && <div style={{ fontSize: 11.5, opacity: 0.92 }}>{tagline}</div>}
-      <div style={{ marginTop: 7, display: "inline-block", background: "#fff", color, fontSize: 11, fontWeight: 800, letterSpacing: 1.5, padding: "3px 12px", borderRadius: 999 }}>
-        STUDENT ID CARD
-      </div>
-    </div>
+  const logoBox = logo ? (
+    <img src={logo} alt={`${settings.schoolName} logo`} style={{
+      width: "0.34in", height: "0.34in", objectFit: "contain", flexShrink: 0,
+      background: "#fff", borderRadius: 5, padding: 1, boxSizing: "border-box", display: "block",
+    }} />
   ) : (
     <div style={{
-      borderBottom: `3px double ${color}`, padding: landscape ? "10px 16px" : "14px 16px 10px",
-      textAlign: "center", fontFamily: "Georgia, serif",
+      width: "0.34in", height: "0.34in", flexShrink: 0, boxSizing: "border-box",
+      borderRadius: modern ? 5 : "50%",
+      background: modern ? "rgba(255,255,255,0.22)" : "#fff",
+      border: modern ? "none" : `1.5px solid ${color}`,
+      color: modern ? "#fff" : color, display: "flex", alignItems: "center",
+      justifyContent: "center", fontSize: 12, fontWeight: 800,
+    }}>{(settings.schoolName || "S").slice(0, 1)}</div>
+  );
+  const header = (
+    <div style={{
+      display: "flex", alignItems: "center", gap: 6, flexShrink: 0,
+      padding: landscape ? "4px 8px" : "5px 7px 4px",
+      background: modern ? `linear-gradient(120deg, ${color}, ${color}cc)` : "#fff",
+      color: modern ? "#fff" : "#111",
+      borderBottom: modern ? "none" : `2px double ${color}`,
+      fontFamily: modern ? "system-ui, sans-serif" : "Georgia, serif",
     }}>
-      {logo
-        ? <img src={logo} alt={`${settings.schoolName} logo`}
-            style={{ width: 52, height: 52, objectFit: "contain", margin: "0 auto 4px", display: "block" }} />
-        : <div style={{ width: 52, height: 52, borderRadius: "50%", border: `2px solid ${color}`, color, margin: "0 auto 4px", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, fontWeight: 800 }}>
-            {(settings.schoolName || "S").slice(0, 1)}
-          </div>}
-      <div style={{ fontSize: landscape ? 19 : 21, fontWeight: 800, lineHeight: 1.15, color }}>{settings.schoolName}</div>
-      {tagline && <div style={{ fontSize: 11.5, opacity: 0.8, fontStyle: "italic" }}>{tagline}</div>}
-      <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 2.5, marginTop: 5 }}>STUDENT ID CARD</div>
+      {logoBox}
+      <div style={{ flex: 1, minWidth: 0, textAlign: landscape ? "left" : "center" }}>
+        <div style={{
+          fontSize: landscape ? 10.5 : 9.5, fontWeight: 800, lineHeight: 1.1,
+          color: modern ? "#fff" : color, overflow: "hidden",
+          textOverflow: "ellipsis", whiteSpace: "nowrap",
+        }}>{settings.schoolName}</div>
+        {tagline && (
+          <div style={{ fontSize: 6.5, opacity: 0.9, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{tagline}</div>
+        )}
+        <div style={{ fontSize: 6.8, fontWeight: 800, letterSpacing: 1.4, marginTop: 1 }}>
+          STUDENT ID CARD
+        </div>
+      </div>
+      {landscape && (
+        <span style={{
+          fontSize: 6.5, fontWeight: 800, padding: "2px 6px", borderRadius: 999, flexShrink: 0,
+          background: modern ? "#fff" : color, color: modern ? color : "#fff",
+        }}>{portion}</span>
+      )}
     </div>
   );
   const footer = (
     <div style={{
-      display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8,
-      padding: "8px 16px", fontSize: 11, fontWeight: 700,
+      display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6,
+      padding: "2.5px 8px", fontSize: 6.8, fontWeight: 700, flexShrink: 0,
       background: modern ? color : "#f8fafc", color: modern ? "#fff" : color,
-      borderTop: modern ? "none" : `2px solid ${color}`,
+      borderTop: modern ? "none" : `1.5px solid ${color}`,
     }}>
-      <span>{validity}</span>
-      <span>{portion}</span>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{validity}</span>
+      <span style={{ flexShrink: 0 }}>{portion}</span>
     </div>
   );
   return (
-    <div style={{
-      width: landscape ? 520 : 340, maxWidth: "100%", margin: "0 auto",
-      background: "#fff", color: "#111", overflow: "hidden",
-      borderRadius: modern ? 22 : 10, border: modern ? `2px solid ${color}` : `2.5px solid ${color}`,
-      boxShadow: "0 10px 28px rgba(0,0,0,0.16)", fontFamily: modern ? "system-ui, sans-serif" : "Georgia, serif",
-      pageBreakInside: "avoid",
-    }}>
+    <div data-id-card-size={landscape ? `${ID_CARD_W_IN}x${ID_CARD_H_IN}in` : `${ID_CARD_H_IN}x${ID_CARD_W_IN}in`}
+      style={{
+        width: landscape ? `${ID_CARD_W_IN}in` : `${ID_CARD_H_IN}in`,
+        height: landscape ? `${ID_CARD_H_IN}in` : `${ID_CARD_W_IN}in`,
+        maxWidth: "none", margin: "0 auto", boxSizing: "border-box",
+        background: "#fff", color: "#111", overflow: "hidden",
+        display: "flex", flexDirection: "column",
+        borderRadius: modern ? 10 : 5,
+        border: modern ? `1.5px solid ${color}` : `2px solid ${color}`,
+        fontFamily: modern ? "system-ui, sans-serif" : "Georgia, serif",
+        pageBreakInside: "avoid", breakInside: "avoid",
+      }}>
       {header}
       {landscape ? (
-        <div style={{ display: "flex", gap: 14, padding: "12px 16px" }}>
+        <div style={{ display: "flex", gap: 7, padding: "4px 8px 3px", flex: 1, minHeight: 0 }}>
           {photo}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 20, fontWeight: 800, lineHeight: 1.15 }}>{d.name || "Student Name"}</div>
-            <div style={{ fontSize: 12, opacity: 0.75, marginBottom: 6 }}>
-              {d.className}{d.section ? `-${d.section}` : ""} • Roll {d.roll || "—"} • {portion}
-            </div>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <div style={{
+              fontSize: 11, fontWeight: 800, lineHeight: 1.1, overflow: "hidden",
+              textOverflow: "ellipsis", whiteSpace: "nowrap",
+            }}>{d.name || "Student Name"}</div>
             {detailRows}
           </div>
         </div>
       ) : (
-        <div style={{ padding: "14px 16px 12px", textAlign: "center" }}>
+        <div style={{ padding: "4px 8px 3px", flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
           <div style={{ display: "flex", justifyContent: "center" }}>{photo}</div>
-          <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.15, marginTop: 10 }}>{d.name || "Student Name"}</div>
-          <div style={{ fontSize: 12.5, opacity: 0.75, marginBottom: 8 }}>
-            {d.className}{d.section ? `-${d.section}` : ""} • Roll {d.roll || "—"} • {portion}
-          </div>
-          <div style={{ textAlign: "left" }}>{detailRows}</div>
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, marginTop: 16, opacity: 0.85 }}>
+          <div style={{
+            fontSize: 10.5, fontWeight: 800, lineHeight: 1.1, marginTop: 3,
+            textAlign: "center", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+          }}>{d.name || "Student Name"}</div>
+          <div style={{ marginTop: 2 }}>{detailRows}</div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 6.5, marginTop: "auto", paddingTop: 3, opacity: 0.85 }}>
             <span>Class Teacher Sign</span>
-            <span>Principal Sign{settings.principalName ? ` (${settings.principalName})` : ""}</span>
+            <span>Principal Sign</span>
           </div>
         </div>
       )}
@@ -1730,7 +1805,7 @@ function PrintDoc({ kind, rec, all, settings, format }: {
     : format === 5 ? { padding: 0, background: "#fff", color: "#111", overflow: "hidden" }
     : { border: `2px solid ${color}`, padding: 24, background: "#fff", color: "#111" };
   const printLogo = logoFor(settings, d.portion);
-  if (kind === "idcard" && rec && format >= 6) {
+  if (kind === "idcard" && rec) {
     return (
       <div id="print-area" style={{ margin: "0 auto", width: "fit-content", maxWidth: "100%" }}>
         <StudentIdCard rec={rec} settings={settings} format={format} />
@@ -1738,29 +1813,41 @@ function PrintDoc({ kind, rec, all, settings, format }: {
     );
   }
   if (kind === "idcards") {
-    const cardFormat = format >= 6 ? format : 8;
+    const cardFormat = format >= 1 && format <= 9 ? format : 8;
+    const landscape = idCardLandscape(cardFormat);
     const list = all.filter((r) => r.module === "students"
       && !["Left", "Graduated", "Transferred", "Withdrawn", "Inactive"].includes(r.d.status ?? ""))
       .sort((a, b) => (a.d.className ?? "").localeCompare(b.d.className ?? "")
         || (a.d.name ?? "").localeCompare(b.d.name ?? ""));
     return (
-      <div id="print-area" style={{ background: "#fff", color: "#111", borderRadius: 12, padding: 20, maxWidth: 900, margin: "0 auto", width: "100%" }}>
-        <div style={{ textAlign: "center", marginBottom: 16 }}>
-          <div style={{ fontSize: 22, fontWeight: 800 }}>{settings.schoolName}</div>
-          <div style={{ fontSize: 13, opacity: 0.8 }}>
-            Student ID Cards — {ID_FORMAT_NAMES[cardFormat - 1]} • Session {settings.session} • {list.length} student(s)
+      <div id="print-area" style={{ background: "#fff", color: "#111", margin: "0 auto", width: "fit-content", maxWidth: "100%" }}>
+        <div style={{ textAlign: "center", marginBottom: 10 }}>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{settings.schoolName}</div>
+          <div style={{ fontSize: 11, opacity: 0.8 }}>
+            Student ID Cards \u2014 {ID_FORMAT_NAMES[cardFormat - 1]} \u2022 Session {settings.session} \u2022 {list.length} student(s)
+            {" "}\u2022 Card size {landscape ? ID_CARD_SIZE_LABEL : `${ID_CARD_H_IN} \u00d7 ${ID_CARD_W_IN} inch`} \u2014 cut on the dashed lines
           </div>
         </div>
         {list.length === 0 ? (
-          <p style={{ textAlign: "center", fontSize: 14, opacity: 0.75 }}>
+          <p style={{ textAlign: "center", fontSize: 13, opacity: 0.75 }}>
             No active students in this portion yet. Add students first, then print the class ID card sheet.
           </p>
         ) : (
           <div style={{
-            display: "grid", gap: 18, justifyItems: "center",
-            gridTemplateColumns: cardFormat === 7 || cardFormat === 9 ? "1fr" : "repeat(auto-fill, minmax(320px, 1fr))",
+            display: "grid", gap: "0.18in", justifyContent: "center",
+            gridTemplateColumns: landscape
+              ? `repeat(2, ${ID_CARD_W_IN}in)` : `repeat(3, ${ID_CARD_H_IN}in)`,
           }}>
-            {list.map((r) => <StudentIdCard key={r.id} rec={r} settings={settings} format={cardFormat} />)}
+            {list.map((r) => (
+              <div key={r.id} style={{
+                outline: "1px dashed #94a3b8", outlineOffset: "0.06in",
+                width: landscape ? `${ID_CARD_W_IN}in` : `${ID_CARD_H_IN}in`,
+                height: landscape ? `${ID_CARD_H_IN}in` : `${ID_CARD_W_IN}in`,
+                pageBreakInside: "avoid", breakInside: "avoid",
+              }}>
+                <StudentIdCard rec={r} settings={settings} format={cardFormat} />
+              </div>
+            ))}
           </div>
         )}
       </div>
@@ -1839,7 +1926,7 @@ function PrintDoc({ kind, rec, all, settings, format }: {
       </div>
     );
     return (
-      <div id="print-area" style={{ display: "flex", width: "100%", minWidth: 780, background: "#fff", color: "#111" }}>
+      <div id="print-area" style={{ display: "flex", width: "100%", height: "100%", background: "#fff", color: "#111", boxSizing: "border-box" }}>
         {CHALLAN_COPIES.map((label, i) => (
           <Fragment key={label}>
             {i > 0 && (
@@ -5087,7 +5174,7 @@ export function App() {
                   onClick={() => {
                     const el = document.getElementById("print-area");
                     const html = wrapPrintHtml(settings.schoolName || docLabel, el?.outerHTML ?? "", selectedPrinter,
-                      pageOptsFor(printState.kind, selectedPrinter));
+                      pageOptsFor(printState.kind, selectedPrinter, printState.format));
                     if (openPrintDialog(html)) {
                       flash(printState.kind === "challan"
                         ? "Print dialog opening — fee challan is set to one A4 page with 3 copies (School, Parent, Record). Your connected printer will appear in the dialog, just press Print."
@@ -5104,7 +5191,7 @@ export function App() {
                     const el = document.getElementById("print-area");
                     download(`${printState.kind}-format${printState.format}.html`,
                       wrapPrintHtml(settings.schoolName || docLabel, el?.outerHTML ?? "", selectedPrinter,
-                        pageOptsFor(printState.kind, selectedPrinter)), "text/html");
+                        pageOptsFor(printState.kind, selectedPrinter, printState.format)), "text/html");
                     flash(`Print file downloaded for ${printerSummary(selectedPrinter)}. Open it any time to print.`);
                   }}>
                   <Download size={16} />Download File
@@ -5132,14 +5219,16 @@ export function App() {
                     {printers.length === 0 && <option value="">No printer added yet — browser defaults</option>}
                     {printers.map((x) => (
                       <option key={x.id} value={x.id}>
-                        {x.name} — {x.type}, {x.paper}, {x.copies} cop{x.copies === 1 ? "y" : "ies"}{x.isDefault ? " (Default)" : ""}
+                        {x.name} — {x.type}, {paperLabel(x.paper)}, {x.copies} cop{x.copies === 1 ? "y" : "ies"}{x.isDefault ? " (Default)" : ""}
                       </option>
                     ))}
                   </select>
                 </label>
                 <p className="text-xs font-bold pb-2.5">{printState.kind === "challan"
                       ? `One A4 page • 3 copies: School Copy, Parent Copy, Record Copy${selectedPrinter ? ` • ${selectedPrinter.name}` : ""}`
-                      : printerSummary(selectedPrinter)}</p>
+                      : printState.kind === "idcard" || printState.kind === "idcards"
+                        ? `Student ID Card size: ${idCardLandscape(printState.format) ? ID_CARD_SIZE_LABEL : `${ID_CARD_H_IN} × ${ID_CARD_W_IN} inch`} • ${printerSummary(selectedPrinter)}`
+                        : printerSummary(selectedPrinter)}</p>
               </div>
               <p className="text-[11px] text-[var(--dim)] mt-2 leading-relaxed">
                 <strong>Printer:</strong> a website cannot see the list of all Windows printers by itself, or
@@ -11425,7 +11514,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                 {ID_FORMAT_NAMES.map((n, i) => <option key={n} value={String(i + 1)}>{i + 1}. {n}</option>)}
               </select>
               <span className="block mt-1 font-semibold">
-                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name.
+                6 Classic Portrait • 7 Classic Landscape • 8 Modern Portrait • 9 Modern Landscape — with school logo + school name. Every ID card prints at exactly 3.2 × 2.1 inch (portrait: 2.1 × 3.2 inch).
               </span>
             </label>
             {formatField("printFormat", "Print Report Format")}
@@ -11585,7 +11674,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                     <option value="">Select default printer…</option>
                     {printers.map((x) => (
                       <option key={x.id} value={x.id}>
-                        {x.name} — {x.type}, {x.paper}, {x.copies} cop{x.copies === 1 ? "y" : "ies"}, {x.margin}mm margins
+                        {x.name} — {x.type}, {paperLabel(x.paper)}, {x.copies} cop{x.copies === 1 ? "y" : "ies"}, {x.margin}mm margins
                       </option>
                     ))}
                   </select>
@@ -11682,7 +11771,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                 <label className="text-xs font-bold text-[var(--dim)]">Paper Size
                   <select aria-label="Printer paper size" className={inputCls} value={printerForm.paper}
                     onChange={(e) => setPrinterForm({ ...printerForm, paper: e.target.value })}>
-                    {PAPER_SIZES.map((t) => <option key={t}>{t}</option>)}
+                    {PAPER_SIZES.map((t) => <option key={t} value={t}>{paperLabel(t)}</option>)}
                   </select>
                 </label>
                 <label className="text-xs font-bold text-[var(--dim)]">Copies
