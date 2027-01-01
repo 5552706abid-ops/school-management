@@ -53,3 +53,11 @@ button { transition: transform .15s ease, box-shadow .15s ease, filter .15s ease
 button:active { transform: scale(.985); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } button:active { transform: none; } }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* Independent scroll areas: sidebar menu and main task area scroll
+   separately on desktop — wheel over the menu scrolls only the menu,
+   wheel over the task area scrolls only the task area. */
+.sidebar-scroll, .main-scroll { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent; }
+.sidebar-scroll::-webkit-scrollbar, .main-scroll::-webkit-scrollbar { width: 8px; }
+.sidebar-scroll::-webkit-scrollbar-thumb, .main-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; }
+.sidebar-scroll::-webkit-scrollbar-track, .main-scroll::-webkit-scrollbar-track { background: transparent; }

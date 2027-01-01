@@ -3909,12 +3909,12 @@ export function App() {
     || (cfg?.key === "payroll" && role !== "Principal"));
 
   return (
-    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]" style={{ ["--accent" as string]: settings.theme, ...darkVars }}>
+    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[var(--bg)] text-[var(--text)]" style={{ ["--accent" as string]: settings.theme, ...darkVars }}>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8">
+      <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8 lg:h-full lg:min-h-0">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
-          <div className="px-4 pt-4 lg:px-1 lg:pt-0 flex flex-wrap items-center gap-2">
+        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:max-h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+          <div className="px-4 pt-4 lg:px-1 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
               <p className="font-display font-extrabold leading-tight truncate">{settings.schoolName}</p>
@@ -3949,10 +3949,10 @@ export function App() {
                 catch { flash("Could not change theme mode."); }
               }}>{darkActive ? <Sun size={16} /> : <Moon size={16} />}</button>
           </div>
-          <div className="hidden lg:block px-4 pt-4">
+          <div className="hidden lg:block px-4 pt-4 lg:shrink-0">
             <img src={campusImg} alt="School campus with students and the school bus" className="h-36 w-full object-cover rounded-[1.5rem] border border-[var(--border)] shadow-md" loading="lazy" />
           </div>
-          <div className="px-4 pt-3 lg:px-3" role="group" aria-label="Portion switcher">
+          <div className="px-4 pt-3 lg:px-3 lg:shrink-0" role="group" aria-label="Portion switcher">
             <p className="text-[11px] font-extrabold tracking-wide text-[var(--dim)] mb-1.5">PORTION / WING</p>
             <div className="grid grid-cols-2 lg:grid-cols-1 gap-1.5">
               {allowedPortions.length > 1 && (
@@ -3987,7 +3987,7 @@ export function App() {
               </p>
             )}
           </div>
-          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-2 px-4 py-4 lg:px-4`}>
+          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-2 px-4 py-4 lg:px-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain sidebar-scroll`}>
             {navItems.map((n, navIdx) => (
               <div key={n.key} className="flex items-center min-w-0 lg:w-full lg:flex-wrap">
                 {(() => {
@@ -4034,7 +4034,7 @@ export function App() {
           {/* Desktop: Logout at the bottom of the sidebar. On phone the
               sidebar is the top bar, so Logout moves to the bottom of
               the page instead (see end of <main>). */}
-          <div className="hidden lg:block px-3 pb-1">
+          <div className="hidden lg:block px-3 pb-1 pt-2 lg:shrink-0 lg:sticky lg:bottom-0" style={{ background: "linear-gradient(180deg, transparent, var(--surface2) 35%)" }}>
             <button type="button" aria-label="Logout" onClick={logout}
               className="w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-red-600 text-white text-sm font-extrabold shadow-md transition hover:bg-red-700 active:scale-[0.99]">
               <LogOut size={18} />Logout
@@ -4043,7 +4043,7 @@ export function App() {
           </div>
         </aside>
 
-        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-2 ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
+        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-2 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain main-scroll ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
           {notice && <div role="status" className="mb-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-white" style={{ background: settings.theme }}>{notice}</div>}
 
           {view === "dashboard" && (
