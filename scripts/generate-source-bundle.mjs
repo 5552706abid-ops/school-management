@@ -28,6 +28,7 @@ const PASSWORD_PLACEHOLDERS = Object.fromEntries(
     ["matric", "CHANGE_ME_COORDINATOR_MATRIC_PASSWORD"],
     ["junior", "CHANGE_ME_COORDINATOR_JUNIOR_PASSWORD"],
     ["female", "CHANGE_ME_COORDINATOR_FEMALE_PASSWORD"],
+    ["coordinator", "CHANGE_ME_COORDINATOR_PASSWORD"],
   ].map(([name, placeholder]) => [`${name}123`, placeholder]),
 );
 
