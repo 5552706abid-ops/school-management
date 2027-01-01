@@ -797,19 +797,6 @@ const MODULES: ModuleCfg[] = [
       { key: "startTime", label: "Start Time", type: "time" },
       { key: "endTime", label: "End Time", type: "time" }, { key: "room", label: "Room" },
     ] },
-  { key: "library", label: "Library", icon: BookOpen, singular: "Book", titleKey: "bookTitle", subKeys: ["author", "category"],
-    cols: ["bookTitle", "author", "barcode", "category", "copies", "issuedTo", "returnDate", "reservedBy", "status"],
-    fields: [
-      { key: "bookTitle", label: "Book Title", required: true }, { key: "author", label: "Author" },
-      { key: "isbn", label: "ISBN / Book No" }, { key: "category", label: "Category", type: "select", options: ["Textbook", "Story", "Science", "History", "Islamic", "Reference", "Novel", "Other"] },
-      { key: "copies", label: "Total Copies", type: "number" }, { key: "issuedTo", label: "Issued To" },
-      { key: "issueDate", label: "Issue Date", type: "date" }, { key: "returnDate", label: "Return Date", type: "date" },
-      { key: "finePerDay", label: "Fine Per Day", type: "number" },
-      { key: "barcode", label: "Barcode / Book Code" }, { key: "condition", label: "Condition", type: "select", options: ["Excellent", "Good", "Fair", "Damaged"] },
-      { key: "reservedBy", label: "Reserved By (waitlist)" }, { key: "reservationDate", label: "Reservation Date", type: "date" },
-      { key: "shelf", label: "Shelf / Rack" },
-      { key: "status", label: "Status", type: "select", options: ["Available", "Issued", "Returned", "Overdue", "Lost", "Reserved"] },
-    ] },
   { key: "transport", label: "Transport", icon: Bus, singular: "Route", titleKey: "routeName", subKeys: ["vehicleNo", "driver"],
     cols: ["routeName", "vehicleNo", "driver", "driverPhone", "capacity", "assignedStudents", "monthlyCharges", "status"],
     fields: [
@@ -969,17 +956,17 @@ const OFFICE_ROLE_LIST = [
 ];
 const COORDINATOR_MODULES = [
   "dashboard", "alerts", "messages", "students", "teachers", "fees",
-  "attendance", "exams", "timetable", "library", "homework", "events",
+  "attendance", "exams", "timetable", "homework", "events",
   "notices", "leaves", "staffAttendance", "inquiries", "reports",
 ];
 const ROLES: Record<string, { modules: string[]; desc: string }> = {
   Admin: { modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key).filter((k) => k !== "payroll"), "reports", "activity", "trash", "settings"], desc: "Full control (salaries stay with the Principal)" },
   Principal: { modules: ["dashboard", "alerts", "messages", ...MODULES.map((m) => m.key), "reports", "activity"], desc: "All modules, staff attendance, salary approval and reports" },
-  "Vice Principal": { modules: ["dashboard", "alerts", "messages", "students", "teachers", "fees", "attendance", "exams", "timetable", "library", "transport", "events", "notices", "leaves", "staffAttendance", "homework", "inquiries", "expenses", "reports", "activity"], desc: "Supports the Principal — staff attendance and expenses report" },
+  "Vice Principal": { modules: ["dashboard", "alerts", "messages", "students", "teachers", "fees", "attendance", "exams", "timetable", "transport", "events", "notices", "leaves", "staffAttendance", "homework", "inquiries", "expenses", "reports", "activity"], desc: "Supports the Principal — staff attendance and expenses report" },
   Coordinator: { modules: COORDINATOR_MODULES, desc: "Both portions, or one portion assigned by Admin in Users" },
-  Teacher: { modules: ["dashboard", "alerts", "messages", "students", "fees", "attendance", "exams", "timetable", "library", "homework", "events", "notices", "leaves", "staffAttendance"], desc: "Own in-charge class fees, attendance and teaching-class results" },
+  Teacher: { modules: ["dashboard", "alerts", "messages", "students", "fees", "attendance", "exams", "timetable", "homework", "events", "notices", "leaves", "staffAttendance"], desc: "Own in-charge class fees, attendance and teaching-class results" },
   Accountant: { modules: ["dashboard", "alerts", "messages", "students", "fees", "payroll", "accounts", "expenses", "reports"], desc: "Fee challans, approved salaries, expenses, finance reports and teacher messages" },
-  Reception: { modules: ["dashboard", "alerts", "messages", "students", "fees", "transport", "library", "inquiries", "notices", "events", "leaves"], desc: "Admissions, fees, front desk and teacher messages" },
+  Reception: { modules: ["dashboard", "alerts", "messages", "students", "fees", "transport", "inquiries", "notices", "events", "leaves"], desc: "Admissions, fees, front desk and teacher messages" },
 };
 
 const DEFAULT_SETTINGS: Record<string, string> = {
@@ -1214,8 +1201,6 @@ function sampleData(): { module: string; data: string }[] {
       });
     });
   });
-  [["English Grammar", "J. Smith"], ["Pakistan History", "A. Qureshi"], ["Science Wonders", "M. Ali"], ["Story Book - The Brave Rabbit", "S. Ahmed"], ["Mathematics Grade 5", "Board"], ["Islamic Stories", "H. Rahman"]].forEach(([bookTitle, author], i) =>
-    push("library", { portion: i < 2 ? (students[i]?.portion ?? "shared") : "shared", bookTitle: bookTitle ?? "", author: author ?? "", isbn: `BK-${501 + i}`, category: i === 5 ? "Islamic" : i % 2 ? "Story" : "Textbook", copies: "5", issuedTo: i < 2 ? (students[i]?.name ?? "") : "", issueDate: i < 2 ? today() : "", returnDate: i < 2 ? today() : "", finePerDay: "20", status: i < 2 ? "Issued" : "Available" }));
   [["Route 1 - Main Road", "LEA-1234", "Rana Aslam"], ["Route 2 - Canal Side", "LEA-5678", "Ch. Bashir"], ["Route 3 - Old City", "LEA-9012", "Malik Ramzan"]].forEach(([routeName, vehicleNo, driver], i) =>
     push("transport", { portion: ["boys", "girls", "shared"][i] ?? "shared", routeName: routeName ?? "", vehicleNo: vehicleNo ?? "", driver: driver ?? "", driverPhone: "0300-1234567", stops: "Main Chowk, Market, Masjid Road, School Gate", capacity: "30", assignedStudents: String(18 + i * 4), monthlyCharges: "1500", status: "Active" }));
   teacherNames.forEach((name, i) => push("payroll", {
@@ -2159,16 +2144,6 @@ function computeAlerts(records: Rec[], settings: Record<string, string>, cur: st
       title: `Low attendance: ${name}`, detail: `${v.cls} • ${pct}% present (${v.present}/${v.total} days) • target ${settings.attendanceTarget || 90}%`,
     });
   });
-  // Overdue library books + reservations waiting
-  by("library").forEach((b) => {
-    if (b.d.status === "Issued" && b.d.returnDate && b.d.returnDate < t) {
-      const days = daysBetween(b.d.returnDate, t);
-      out.push({ id: `lib-${b.id}`, level: "warning", go: "library", search: b.d.bookTitle,
-        title: `Overdue book: ${b.d.bookTitle}`, detail: `Issued to ${b.d.issuedTo || "—"} • ${days} day(s) late • fine ${cur} ${(days * num(b.d.finePerDay)).toLocaleString()}` });
-    }
-    if (b.d.reservedBy && b.d.status === "Available") out.push({ id: `res-${b.id}`, level: "info", go: "library", search: b.d.bookTitle,
-      title: `Reserved book available: ${b.d.bookTitle}`, detail: `Waiting for ${b.d.reservedBy}` });
-  });
   // Pending leaves
   by("leaves").filter((l) => l.d.status === "Pending").forEach((l) => out.push({
     id: `leave-${l.id}`, level: "warning", go: "leaves", search: l.d.applicantName,
@@ -2616,11 +2591,11 @@ export function App() {
     // default new records into it. Its records read as Unassigned.
     // Inventory module removed: drop it from saved module toggles,
     // pinned modules and the role permission matrix.
-    merged.enabledModules = (merged.enabledModules || "").split(",").filter((k) => k && k !== "inventory").join(",");
-    merged.pinnedModules = (merged.pinnedModules || "").split(",").filter((k) => k && k !== "inventory").join(",");
+    merged.enabledModules = (merged.enabledModules || "").split(",").filter((k) => k && k !== "inventory" && k !== "library").join(",");
+    merged.pinnedModules = (merged.pinnedModules || "").split(",").filter((k) => k && k !== "inventory" && k !== "library").join(",");
     try {
       const matrix = JSON.parse(merged.rolePermissions || "{}") as Record<string, string[]>;
-      Object.keys(matrix).forEach((r) => { matrix[r] = (matrix[r] ?? []).filter((k) => k !== "inventory"); });
+      Object.keys(matrix).forEach((r) => { matrix[r] = (matrix[r] ?? []).filter((k) => k !== "inventory" && k !== "library"); });
       // Legacy roles: merge branch-Coordinator permissions into the
       // single Coordinator role and drop Head Teacher.
       const legacyCoords = ["Coordinator Matric Branch", "Coordinator Junior Branch", "Coordinator Female Branch"];
@@ -3926,11 +3901,11 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
-          <div className="px-4 pt-4 lg:px-1 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
+        <aside className="lg:w-96 lg:shrink-0 lg:py-7 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+          <div className="px-4 pt-4 lg:px-3 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
-              <p className="font-display font-extrabold leading-tight truncate">{settings.schoolName}</p>
+              <p className="font-display text-xl font-extrabold leading-tight truncate">{settings.schoolName}</p>
               <p className="text-xs text-[var(--dim)]">
                 Session {settings.session} • {isIndividualTeacher && currentTeacher
                   ? `${currentTeacher.d.name} (${currentTeacher.d.employeeId || teacherIdentity?.username})`
@@ -3963,7 +3938,7 @@ export function App() {
               }}>{darkActive ? <Sun size={16} /> : <Moon size={16} />}</button>
           </div>
           <div className="hidden lg:block px-4 pt-4 lg:shrink-0">
-            <img src={campusImg} alt="School campus with students and the school bus" className="h-36 w-full object-cover rounded-[1.5rem] border border-[var(--border)] shadow-md" loading="lazy" />
+            <img src={campusImg} alt="School campus with students and the school bus" className="h-44 w-full object-cover rounded-[1.5rem] border border-[var(--border)] shadow-md" loading="lazy" />
           </div>
           <div className="px-4 pt-3 lg:px-3 lg:shrink-0" role="group" aria-label="Portion switcher">
             <p className="text-[11px] font-extrabold tracking-wide text-[var(--dim)] mb-1.5">PORTION / WING</p>
@@ -3971,7 +3946,7 @@ export function App() {
               {allowedPortions.length > 1 && (
                 <button type="button" aria-label="Show All Portions" aria-pressed={effectivePortion === "all"}
                   onClick={() => switchPortion("all")}
-                  className={`flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl text-[13px] font-bold border ${effectivePortion === "all" ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
+                  className={`flex items-center gap-2 px-3.5 py-3.5 min-h-14 rounded-xl text-[15px] font-bold border ${effectivePortion === "all" ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
                   style={effectivePortion === "all" ? { background: settings.theme } : undefined}>
                   <Layers size={16} />All Portions
                   <span className={`ml-auto text-[11px] px-1.5 rounded-full ${effectivePortion === "all" ? "bg-white/25" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>
@@ -3985,7 +3960,7 @@ export function App() {
                 return (
                   <button key={x.key} type="button" aria-label={`Show ${portionDisplayName(settings, x.key)}`} aria-pressed={active}
                     onClick={() => switchPortion(x.key)}
-                    className={`flex items-center gap-1.5 px-2.5 py-2.5 rounded-xl text-[13px] font-bold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
+                    className={`flex items-center gap-2 px-3.5 py-3.5 min-h-14 rounded-xl text-[15px] font-bold border ${active ? "text-white border-transparent" : "bg-[var(--surface)] border-[var(--border)]"}`}
                     style={{ ...portionPillStyle(x.key), ...(active ? { boxShadow: `0 0 0 2px ${x.color}` } : { opacity: 0.75 }) }}>
                     <x.icon size={16} style={active ? undefined : { color: x.color }} />
                     <span className="truncate">{portionDisplayName(settings, x.key)}</span>
@@ -4000,7 +3975,7 @@ export function App() {
               </p>
             )}
           </div>
-          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-2 px-4 py-4 lg:px-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain sidebar-scroll`}>
+          <nav aria-label="Modules" className={`${isIndividualTeacher ? "hidden lg:flex" : "grid grid-cols-2 sm:grid-cols-3"} lg:flex lg:flex-col gap-2.5 px-4 py-4 lg:px-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain sidebar-scroll`}>
             {navItems.map((n, navIdx) => (
               <div key={n.key} className="flex items-center min-w-0 lg:w-full lg:flex-wrap">
                 {(() => {
@@ -4018,9 +3993,9 @@ export function App() {
                 })()}
                 <button type="button" aria-label={n.label}
                   onClick={() => goView(n.key)}
-                  className={`flex items-center gap-2.5 px-4 py-3.5 min-h-12 rounded-2xl text-[15px] font-semibold leading-tight text-left flex-1 min-w-0 ${view === n.key ? "text-white shadow-md" : "bg-[var(--surface)] border border-[var(--border)] lg:border-0 lg:bg-transparent hover:bg-[var(--surface2)]"}`}
+                  className={`flex items-center gap-3 px-5 py-4 min-h-14 rounded-2xl text-[17px] font-semibold leading-tight text-left flex-1 min-w-0 ${view === n.key ? "text-white shadow-md" : "bg-[var(--surface)] border border-[var(--border)] lg:border-0 lg:bg-transparent hover:bg-[var(--surface2)]"}`}
                   style={view === n.key ? { background: settings.theme } : undefined}>
-                  <n.icon size={17} />{n.label}
+                  <n.icon size={20} />{n.label}
                   {pinned.includes(n.key) && <Star size={12} fill="currentColor" />}
                   {MODULES.some((m) => m.key === n.key) && (
                     <span className={`ml-auto text-[11px] px-1.5 rounded-full ${view === n.key ? "bg-white/25" : "bg-[var(--surface2)] text-[var(--dim)]"}`}>{byModule(n.key).length}</span>
@@ -4049,7 +4024,7 @@ export function App() {
               the page instead (see end of <main>). */}
           <div className="hidden lg:block px-3 pb-1 pt-2 lg:shrink-0 lg:sticky lg:bottom-0" style={{ background: "linear-gradient(180deg, transparent, var(--surface2) 35%)" }}>
             <button type="button" aria-label="Logout" onClick={logout}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-red-600 text-white text-sm font-extrabold shadow-md transition hover:bg-red-700 active:scale-[0.99]">
+              className="w-full flex items-center justify-center gap-2 px-4 py-4 min-h-14 rounded-2xl bg-red-600 text-white text-base font-extrabold shadow-md transition hover:bg-red-700 active:scale-[0.99]">
               <LogOut size={18} />Logout
               <span className="font-bold opacity-90">— {logoutWho}</span>
             </button>
@@ -5599,7 +5574,7 @@ function GlobalSearch({ records, query, setQuery, close, settings, go }: {
 }) {
   const q = query.trim().toLowerCase();
   const results = q.length < 2 ? [] : records
-    .filter((r) => `${Object.entries(r.d).filter(([k]) => k !== "photo").map(([, v]) => v).join(" ")} ${portionDisplayName(settings, r.d.portion)}`.toLowerCase().includes(q))
+    .filter((r) => r.module !== "library" && `${Object.entries(r.d).filter(([k]) => k !== "photo").map(([, v]) => v).join(" ")} ${portionDisplayName(settings, r.d.portion)}`.toLowerCase().includes(q))
     .slice(0, 40);
   const moduleLabel = (key: string) => MODULES.find((m) => m.key === key)?.label ?? key;
   return (
@@ -5607,7 +5582,7 @@ function GlobalSearch({ records, query, setQuery, close, settings, go }: {
       <div className="mx-auto max-w-2xl bg-[var(--surface)] text-[var(--text)] rounded-3xl p-4 my-6">
         <div className="flex items-center gap-2 mb-3">
           <Search size={20} style={{ color: settings.theme }} />
-          <input autoFocus aria-label="Search everything" placeholder="Search students, teachers, Employee ID, fees, books, routes…"
+          <input autoFocus aria-label="Search everything" placeholder="Search students, teachers, Employee ID, fees, routes…"
             className="flex-1 rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5"
             value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" aria-label="Close global search" className={panelBtn} onClick={close}><X size={16} /></button>
@@ -5649,7 +5624,7 @@ function ProfileModal({ rec, records, settings, cur, messages, audit, close, go 
   const att = records.filter((r) => r.module === "attendance" && r.d.studentName === name);
   const attPct = att.length ? Math.round((att.filter((a) => a.d.status === "Present" || a.d.status === "Late").length / att.length) * 100) : null;
   const exams = records.filter((r) => r.module === "exams" && r.d.studentName === name);
-  const books = records.filter((r) => r.module === "library" && (r.d.issuedTo === name || r.d.reservedBy === name));
+  const books: typeof records = [];
   const leaves = records.filter((r) => r.module === "leaves" && r.d.applicantName === name);
   const siblings = isStudent ? records.filter((r) => r.module === "students" && r.id !== rec.id
     && ((rec.d.siblingName && r.d.name === rec.d.siblingName) || (rec.d.phone && r.d.phone === rec.d.phone && r.d.father && r.d.father === rec.d.father))) : [];
@@ -5840,7 +5815,7 @@ function ModulePanels({ cfgKey, records, settings, cur, busy, setBusy, flash, in
           <span className="px-2.5 py-1.5 rounded-full bg-[var(--surface2)]">Transferred/Withdrawn: {students.filter((x) => x.d.status === "Transferred" || x.d.status === "Withdrawn" || x.d.status === "Left").length}</span>
           <span className="px-2.5 py-1.5 rounded-full bg-[var(--surface2)]">With siblings linked: {students.filter((x) => x.d.siblingName).length}</span>
         </div>
-        <p className="text-[11px] text-[var(--dim)] mt-2">Promotion follows the portion switcher: open Boys or Girls to promote that wing only — students always stay in their own portion. Use Profile on any student for fees + attendance + exams + library timeline. Bulk import/export via the CSV buttons above (CSV includes a Portion column); saved filter views are under the search bar.</p>
+        <p className="text-[11px] text-[var(--dim)] mt-2">Promotion follows the portion switcher: open Boys or Girls to promote that wing only — students always stay in their own portion. Use Profile on any student for fees + attendance + exams timeline. Bulk import/export via the CSV buttons above (CSV includes a Portion column); saved filter views are under the search bar.</p>
       </Panel>
     );
   }
@@ -10190,7 +10165,6 @@ function Dashboard(props: {
         const absent = todayStaff.filter((a) => a.d.status === "Absent").length;
         return `${late} late • ${absent} absent • tap for live list`;
       })() },
-    { label: "Library Books", value: String(records.filter((r) => r.module === "library").length), icon: BookOpen, go: "library", sub: `${records.filter((r) => r.module === "library" && r.d.status === "Issued").length} issued` },
     { label: "Transport Routes", value: String(records.filter((r) => r.module === "transport").length), icon: Bus, go: "transport", sub: `${records.filter((r) => r.module === "transport").reduce((s, r) => s + num(r.d.assignedStudents), 0)} students riding` },
     { label: "Alerts", value: String(props.alerts.length), icon: Bell, go: "alerts", sub: `${props.alerts.filter((a) => a.level === "urgent").length} urgent • tap to open centre` },
     { label: props.assignedClasses !== null ? "Messages from Admin/Principal" : "Messages & Teacher Requests", value: props.unreadMessages ? `${props.unreadMessages} unread` : "All read", icon: MessageSquare, go: "messages", sub: props.assignedClasses !== null ? "Notices, instructions and replies" : "Teacher messages and pending requests" },
@@ -10519,7 +10493,6 @@ function Dashboard(props: {
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           {[
             { src: classroomImg, label: "Students & Classes", go: "students", alt: "Students learning in a classroom", portion: "", pos: "center" },
-            { src: libraryImg, label: "Library", go: "library", alt: "Students reading in the school library", portion: "", pos: "center" },
             { src: campusImg, label: "Boys Portion", go: "students", alt: "School campus with students and the school bus", portion: "boys", pos: "center" },
             { src: libraryImg, label: "Girls Portion", go: "students", alt: "Students reading together in the school library", portion: "girls", pos: "center" },
             { src: campusImg, label: "Transport & Campus", go: "transport", alt: "School bus in front of the campus", portion: "", pos: "30% center" },
@@ -10717,11 +10690,6 @@ function Reports({ records, settings, cur, reportType, setReportType, portionLab
       label: "Payroll Report",
       rows: records.filter((r) => r.module === "payroll").map((r) => ({ Portion: portionDisplayName(settings, r.d.portion), Employee: r.d.teacherName ?? "", "Employee ID": r.d.employeeId ?? "", Month: `${r.d.month ?? ""} ${r.d.year ?? ""}`, Basic: r.d.basic ?? "", "Absent Days": r.d.absentDays ?? "0", "Absent Deduction": r.d.absentDeduction ?? "0", Net: String(payrollNet(r.d)), Approval: payrollApproval(r.d), Status: r.d.status ?? "" })),
       totalLabel: "Total Net Payroll", total: `${cur} ${records.filter((r) => r.module === "payroll").reduce((s, r) => s + payrollNet(r.d), 0).toLocaleString()}`,
-    },
-    library: {
-      label: "Library Report",
-      rows: records.filter((r) => r.module === "library").map((r) => ({ Portion: portionDisplayName(settings, r.d.portion), Book: r.d.bookTitle ?? "", Author: r.d.author ?? "", Copies: r.d.copies ?? "", IssuedTo: r.d.issuedTo || "—", ReturnDate: r.d.returnDate || "—", Status: r.d.status ?? "" })),
-      totalLabel: "Total Books", total: String(records.filter((r) => r.module === "library").length),
     },
     accounts: {
       label: "Accounts Ledger Report",
@@ -11515,7 +11483,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
             <p className="text-[11px] text-[var(--dim)] flex-1 min-w-44">Custom colour changes the main colour only and keeps the Emerald Gold background. Choose a theme above anytime to go back.</p>
           </div>
           <div className="grid sm:grid-cols-3 gap-3 mt-4">
-            {[{ src: campusImg, label: "Campus" }, { src: classroomImg, label: "Classroom" }, { src: libraryImg, label: "Library" }].map((g) => (
+            {[{ src: campusImg, label: "Campus" }, { src: classroomImg, label: "Classroom" }, { src: libraryImg, label: "Reading Room" }].map((g) => (
               <figure key={g.label} className="overflow-hidden rounded-[1.75rem] border border-[var(--border)] shadow-md">
                 <img src={g.src} alt={g.label} className="h-48 sm:h-56 w-full object-cover" loading="lazy" />
                 <figcaption className="text-[11px] font-extrabold px-2 py-1 bg-[var(--surface2)]">{g.label}</figcaption>
@@ -12022,7 +11990,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
               classes automatically. Press Save All Settings after changing these toggles.
             </p>
           </div>
-          <p className="text-xs text-[var(--dim)] sm:col-span-2">Roles: Admin creates/assigns all roles (Users, full control except salaries) • Principal (all modules, staff attendance portal, salaries approval) • Vice Principal (academics + staff attendance + expenses view) • Coordinator (both portions, or one portion assigned in Users) • Teacher (own account, only in-charge classes) • Accountant (fee challans, approved salaries, expenses) • Reception (students, fees, transport, library). Salaries stay only with the Principal until approved and forwarded to the Accountant — this cannot be granted to other roles here.</p>
+          <p className="text-xs text-[var(--dim)] sm:col-span-2">Roles: Admin creates/assigns all roles (Users, full control except salaries) • Principal (all modules, staff attendance portal, salaries approval) • Vice Principal (academics + staff attendance + expenses view) • Coordinator (both portions, or one portion assigned in Users) • Teacher (own account, only in-charge classes) • Accountant (fee challans, approved salaries, expenses) • Reception (students, fees, transport). Salaries stay only with the Principal until approved and forwarded to the Accountant — this cannot be granted to other roles here.</p>
         </div>
       ))}
 
