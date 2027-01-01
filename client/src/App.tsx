@@ -3926,7 +3926,7 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:max-h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
           <div className="px-4 pt-4 lg:px-1 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
