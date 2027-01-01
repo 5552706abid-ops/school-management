@@ -3922,11 +3922,11 @@ export function App() {
     || (cfg?.key === "payroll" && role !== "Principal"));
 
   return (
-    <div className="min-h-screen lg:h-screen lg:overflow-hidden bg-[var(--bg)] text-[var(--text)]" style={{ ["--accent" as string]: settings.theme, ...darkVars }}>
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]" style={{ ["--accent" as string]: settings.theme, ...darkVars }}>
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8 lg:h-full lg:min-h-0">
+      <div className="mx-auto max-w-[1680px] lg:flex lg:gap-8 lg:px-8">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:h-[calc(100vh-3rem)] lg:max-h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+        <aside className="lg:w-80 lg:shrink-0 lg:py-6 lg:my-6 lg:rounded-[2rem] lg:border lg:border-[var(--border)] lg:shadow-xl lg:self-start lg:sticky lg:top-6 overflow-hidden lg:flex lg:flex-col lg:max-h-[calc(100vh-3rem)] lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
           <div className="px-4 pt-4 lg:px-1 lg:pt-0 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
@@ -4056,7 +4056,7 @@ export function App() {
           </div>
         </aside>
 
-        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-2 lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain main-scroll ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
+        <main className={`flex-1 min-w-0 px-5 sm:px-8 lg:py-8 lg:px-2 main-scroll ${isIndividualTeacher ? "pb-44 lg:pb-24" : "pb-24"}`}>
           {notice && <div role="status" className="mb-3 rounded-xl px-4 py-2.5 text-sm font-semibold text-white" style={{ background: settings.theme }}>{notice}</div>}
 
           {view === "dashboard" && (
