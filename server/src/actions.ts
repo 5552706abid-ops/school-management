@@ -761,7 +761,7 @@ export const Actions = {
       // school records. After login the full load below is unchanged.
       if (!canRead(ctx)) {
         const brandingKeys = new Set([
-          "schoolName", "tagline", "session", "theme", "themeName",
+          "schoolName", "tagline", "session", "theme", "themeName", "customThemes",
           "darkMode", "schoolLogo", "logoBoys", "logoGirls",
           "portionBoysName", "portionGirlsName",
           "portionBoysEnabled", "portionGirlsEnabled", "defaultPortion",
@@ -1528,6 +1528,34 @@ export const Actions = {
           }
           if (v.length > 850000) throw new Error("School logo image is too large. Please use a smaller image.");
           e = { key: e.key, value: v };
+        }
+        if (e.key === "customThemes") {
+          // Settings → Create Theme: keep only well-formed themes
+          // (id/name + hex colours), max 50, so a created theme
+          // persists in server settings and loads on every device,
+          // including the pre-login branding load above.
+          let themes: unknown[] = [];
+          try {
+            const raw = JSON.parse(e.value) as unknown;
+            if (Array.isArray(raw)) themes = raw;
+          } catch { themes = []; }
+          const hexRe = /^#[0-9a-fA-F]{6}$/;
+          const clean = themes.filter((t) => {
+            if (!t || typeof t !== "object") return false;
+            const x = t as Record<string, unknown>;
+            return typeof x.id === "string" && x.id.length > 0 && x.id.length <= 80
+              && typeof x.name === "string" && x.name.trim().length > 0 && x.name.length <= 80
+              && ["primary", "accent", "bg", "sidebar", "surface", "text"]
+                .every((k) => typeof x[k] === "string" && hexRe.test(x[k] as string));
+          }).slice(0, 50).map((t) => {
+            const x = t as Record<string, unknown>;
+            return {
+              id: x.id, name: (x.name as string).trim(),
+              primary: x.primary, accent: x.accent, bg: x.bg,
+              sidebar: x.sidebar, surface: x.surface, text: x.text,
+            };
+          });
+          e = { key: e.key, value: JSON.stringify(clean) };
         }
         if (e.key === "sharedTeacherLogin") {
           e = { key: e.key, value: e.value === "on" ? "on" : "off" };
