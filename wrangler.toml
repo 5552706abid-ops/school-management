@@ -1,0 +1,10 @@
+# Cloudflare Pages configuration (Vercel setup in vercel.json is untouched).
+name = "school-management"
+compatibility_date = "2025-01-01"
+# node:crypto / Buffer (session cookie) + process.env fallback on Workers.
+compatibility_flags = ["nodejs_compat"]
+pages_build_output_dir = "dist"
+
+# DATABASE_URL is set in Cloudflare dashboard:
+# Pages project -> Settings -> Environment variables (Production + Preview).
+# Never commit the real Neon connection string here.

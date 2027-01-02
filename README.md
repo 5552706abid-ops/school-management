@@ -97,3 +97,38 @@ server, same database, all users connected. No separate app data.
 - This is a PWA (installable web app), not a Play Store APK. Updates
   arrive automatically from the same live website; the service
   worker caches only static files, never school data or passwords.
+
+## Deploy on Cloudflare Pages (free, commercial use allowed)
+
+Same system, same Neon database, same data — Cloudflare Pages free plan
+allows commercial use (unlike Vercel Hobby). No Muse strip/branding.
+The Vercel setup (`vercel.json`, `api/actions.ts`) is untouched and can
+keep running side by side on the same database.
+
+1. Cloudflare dashboard → Workers & Pages → Create → Pages →
+   Connect to Git → select the GitHub repo `school-management`.
+2. Build settings: Framework preset **None** (or Vite),
+   Build command `npm run build`, Build output directory `dist`.
+3. Settings → Environment variables (Production and Preview):
+   `DATABASE_URL` = your Neon Postgres connection string (same value
+   as on Vercel). Optional: `SESSION_SECRET`,
+   `INITIAL_*_PASSWORD` (see `.env.example`). Never commit these.
+4. Compatibility: `wrangler.toml` already sets
+   `compatibility_flags = ["nodejs_compat"]` (needed for the session
+   cookie crypto). If the dashboard asks, enable **Node.js
+   compatibility** for Production and Preview too.
+5. Deploy. Your address will be like
+   `https://school-management.pages.dev` — login tiles, app install
+   (PWA), `/.well-known/assetlinks.json` and
+   `/School-Management.apk` all serve from the same site.
+6. Custom domain (optional): Pages project → Custom domains → add
+   your domain; free SSL is automatic.
+
+Local Cloudflare test: `npm run cf:dev`
+(builds, then `wrangler pages dev dist`; put `DATABASE_URL` in a
+local `.dev.vars` file — never commit it).
+
+Note: free plans are not a lifetime guarantee from any company;
+keep the GitHub repo + database backup so the site can be redeployed
+anywhere. Each customer should get their own Pages project and their
+own Neon database.
