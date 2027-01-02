@@ -3082,6 +3082,14 @@ export function App() {
 
   function openAdd(prefill: Record<string, string> = {}) {
     if (!cfg) return;
+    if (cfg.key === "staffAttendance" && !isIndividualTeacher) {
+      // Add on Staff Attendance = the whole teacher list at once,
+      // name-wise with Present/Absent/Leave/Late in front of each
+      // name — exactly like student class attendance.
+      document.getElementById("staff-attendance-sheet")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
     if (cfg.key === "attendance") {
       // Add on Attendance = the whole class at once: every student of
       // the class appears name-wise with Present/Absent/Leave/Late in
@@ -4094,9 +4102,9 @@ export function App() {
                 </label>
                 <button type="button" className={btnAccent}
                   style={{ background: settings.theme, display: teacherFeesView || teacherResultsView || teacherTimetableView || teacherStaffView || readOnlyModule ? "none" : undefined }}
-                  aria-label={cfg.key === "attendance" ? "Add Class Attendance" : `Add ${cfg.singular}`}
+                  aria-label={cfg.key === "attendance" ? "Add Class Attendance" : cfg.key === "staffAttendance" ? "Add Teacher Attendance" : `Add ${cfg.singular}`}
                   onClick={() => openAdd()}>
-                  <Plus size={16} />{cfg.key === "attendance" ? "Add Class Attendance" : `Add ${cfg.singular}`}</button>
+                  <Plus size={16} />{cfg.key === "attendance" ? "Add Class Attendance" : cfg.key === "staffAttendance" ? "Add Teacher Attendance" : `Add ${cfg.singular}`}</button>
               </div>
 
               {MODULE_IMAGES[cfg.key] && cfg.key !== "attendance" && cfg.key !== "fees" && (
@@ -4462,7 +4470,7 @@ export function App() {
                     && (r.d.applicantName ?? "").trim() === (currentTeacher.d.name ?? "").trim())}
                   busy={busy} setBusy={setBusy} flash={flash} invalidate={invalidate} go={goView} />
               )}
-              {cfg.key === "staffAttendance" && ["Principal", "Vice Principal", "Admin"].includes(role) && (
+              {cfg.key === "staffAttendance" && ["Principal", "Vice Principal", "Admin", "Coordinator"].includes(role) && (
                 <StaffAttendanceLivePanel settings={settings} role={role}
                   teachers={schoolRecords.filter((r) => r.module === "teachers"
                     && (allowedPortions.includes(normalizePortion(r.d.portion)) || !normalizePortion(r.d.portion)))}
@@ -9796,9 +9804,11 @@ function StaffAttendanceLivePanel(props: {
   const [date, setDate] = useState(today());
   const [portionFilter, setPortionFilter] = useState("all");
   const [month, setMonth] = useState(() => today().slice(0, 7));
-  const [rowStatus, setRowStatus] = useState<Record<number, string>>({});
-  const [rowTime, setRowTime] = useState<Record<number, string>>({});
-  const [rowOutTime, setRowOutTime] = useState<Record<number, string>>({});
+  // Teacher attendance sheet, exactly like student attendance:
+  // every teacher listed name-wise (A–Z), Present / Absent / Leave /
+  // Late tick in front of each name, one Save for the whole list.
+  const [marks, setMarks] = useState<Record<number, string>>({});
+  const [sheetError, setSheetError] = useState("");
   const [reportStaffId, setReportStaffId] = useState(0);
   const teachers = props.teachers.filter((t) => t.d.status !== "Left")
     .filter((t) => portionFilter === "all" || normalizePortion(t.d.portion) === portionFilter)
@@ -9806,45 +9816,71 @@ function StaffAttendanceLivePanel(props: {
   const recordFor = (t: Rec) => props.records.find((r) => r.d.date === date && staffRecordMatch(r, t));
   const leaveFor = (t: Rec) => props.leaves.find((l) => l.d.status === "Approved"
     && (l.d.applicantName ?? "").trim() === (t.d.name ?? "").trim() && leaveCoversDate(l, date));
-  const checkedIn = teachers.filter((t) => {
-    const r = recordFor(t);
-    return r && (r.d.status === "Present" || r.d.status === "Late" || r.d.status === "Half Day");
+  // Shown status: the tick just made, else the status already saved
+  // for the selected date (On Leave shows as Leave, like students),
+  // else Leave when an approved leave covers the date, else blank.
+  const statusOf = (t: Rec): string => marks[t.id]
+    ?? (() => {
+      const saved = recordFor(t)?.d.status ?? "";
+      if (saved) return saved === "On Leave" ? "Leave" : saved;
+      return leaveFor(t) ? "Leave" : "";
+    })();
+  const counts: Record<string, number> = {};
+  [...ATT_MARK_OPTIONS, "Half Day", "Not Marked"].forEach((st) => {
+    counts[st] = teachers.filter((t) => (statusOf(t) || "Not Marked") === st).length;
   });
-  const late = teachers.filter((t) => recordFor(t)?.d.status === "Late");
-  const absent = teachers.filter((t) => recordFor(t)?.d.status === "Absent");
-  const onLeave = teachers.filter((t) => recordFor(t)?.d.status === "On Leave" || (!recordFor(t) && leaveFor(t)));
-  const notMarked = teachers.filter((t) => !recordFor(t) && !leaveFor(t));
+  const markedCount = teachers.length - (counts["Not Marked"] ?? 0);
 
-  const manualMark = async (t: Rec) => {
-    const existing = recordFor(t);
-    const status = rowStatus[t.id] ?? existing?.d.status ?? "Present";
-    const time = rowTime[t.id] ?? existing?.d.checkIn
-      ?? (status === "Present" || status === "Late" ? nowTimeHHMM() : "");
+  // One Save for the whole teacher list: every teacher's ticked
+  // status is written together (updating that date's record if it
+  // already exists), so the month-end report and salary absent
+  // deduction read exactly this data.
+  const saveSheet = async () => {
+    if (!teachers.length) {
+      setSheetError("No teachers in this portion yet. Add teachers first from Teachers, then mark attendance here.");
+      return;
+    }
+    const unmarked = teachers.filter((t) => !statusOf(t));
+    if (unmarked.length) {
+      setSheetError(`${unmarked.length} teacher(s) still Not Marked — tap Present, Absent, Leave or Late for every name, or use Mark All Present.`);
+      return;
+    }
     props.setBusy(true);
     try {
-      await api.saveRecord({
-        id: existing?.id ?? null, module: "staffAttendance",
-        data: JSON.stringify({
-          ...(existing?.d ?? {}),
-          portion: normalizePortion(t.d.portion) || "boys",
-          teacherId: String(t.id), teacherName: t.d.name ?? "",
-          employeeId: t.d.employeeId ?? "",
-          date,
-          checkIn: status === "Absent" || status === "On Leave" ? "" : time,
-          checkOut: status === "Absent" || status === "On Leave" ? ""
-            : (rowOutTime[t.id] ?? existing?.d.checkOut ?? ""),
-          status, source: existing?.d.source === "Self" && existing.d.status === status
-            ? "Self" : "Manual",
-          remarks: existing?.d.remarks ?? "",
-          updatedBy: props.role, updatedAt: new Date().toISOString(),
-        }),
-      });
+      for (const t of teachers) {
+        const tick = statusOf(t);
+        const existing = recordFor(t);
+        // Leave is stored as "On Leave" (existing staff convention);
+        // an untouched Half Day record is preserved as it is.
+        const status = tick === "Leave" ? "On Leave" : tick;
+        const presentLike = status === "Present" || status === "Late" || status === "Half Day";
+        await api.saveRecord({
+          id: existing?.id ?? null, module: "staffAttendance",
+          data: JSON.stringify({
+            ...(existing?.d ?? {}),
+            portion: normalizePortion(t.d.portion) || "boys",
+            teacherId: String(t.id), teacherName: t.d.name ?? "",
+            employeeId: t.d.employeeId ?? "",
+            date,
+            checkIn: !presentLike ? ""
+              : existing?.d.checkIn
+                || (date === today() ? nowTimeHHMM() : (settings.schoolStart || "08:00")),
+            checkOut: presentLike ? (existing?.d.checkOut ?? "") : "",
+            status,
+            source: existing?.d.source === "Self" && existing.d.status === status
+              ? "Self" : "Manual",
+            remarks: existing?.d.remarks ?? "",
+            updatedBy: props.role, updatedAt: new Date().toISOString(),
+            ...(existing ? {} : { createdBy: props.role }),
+          }),
+        });
+      }
       props.invalidate();
-      props.flash(existing
-        ? `Attendance corrected for ${t.d.name}: ${status}. Recorded in the Activity Log.`
-        : `Attendance marked for ${t.d.name}: ${status}${time ? ` at ${time}` : ""}.`);
+      setMarks({});
+      setSheetError("");
+      props.flash(`Teacher attendance saved for ${date} (${teachers.length} teachers) — Present ${counts.Present ?? 0}, Absent ${counts.Absent ?? 0}, Leave ${counts.Leave ?? 0}, Late ${counts.Late ?? 0}.`);
     } catch (e) {
-      props.flash(e instanceof Error ? e.message : "Could not mark attendance.");
+      setSheetError(e instanceof Error ? e.message : "Could not save teacher attendance. Please try again.");
     } finally { props.setBusy(false); }
   };
 
@@ -9873,122 +9909,138 @@ function StaffAttendanceLivePanel(props: {
     : [];
   const reportSummary = staffMonthSummary(reportDays);
   return (
-    <div className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 mb-8">
+    <div id="staff-attendance-sheet" className="bg-[var(--surface)] border border-[var(--border)] rounded-3xl p-6 sm:p-8 mb-8 scroll-mt-4">
       <div className="flex flex-wrap items-center gap-2 mb-1">
         <h3 className="font-display font-extrabold text-lg flex items-center gap-2 flex-1 min-w-52">
           <UserCheck size={20} style={{ color: settings.theme }} />
-          Staff Attendance — {props.role === "Principal" ? "Principal Portal" : props.role} • Live {date === today() ? "Today" : date}
+          Mark Teacher Attendance — Teacher Names (A–Z) • {props.role === "Principal" ? "Principal Portal" : props.role} • {date === today() ? "Today" : date}
         </h3>
         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-extrabold text-white" style={{ background: settings.theme }}>
           <Link2 size={12} />Teachers check in from their own accounts
         </span>
       </div>
-      <p className="text-xs text-[var(--dim)] mb-3">
-        Self check-ins appear here immediately (refreshes automatically).
-        School starts {settings.schoolStart || "08:00"} + {settings.lateGraceMinutes || "10"} min grace
-        {" "}• Self-attendance {settings.selfAttendance !== "off" ? "ON" : "OFF"}
-        {" "}• Check-out {settings.checkOutRequired === "on" ? "required" : "optional"}.
-        Manual marks and corrections are recorded in the Activity Log. All staff (teachers, peon and
-        other staff) are listed here; in/out times are noted daily and the month-end report below
-        marks every working day with no attendance as Absent (Saturday, Sunday and holidays excluded).
+      <p className="text-sm text-[var(--dim)] mb-3">
+        Every teacher is listed below name-wise (A–Z), exactly like student attendance.
+        Put a tick (✓) on Present, Absent, Leave or Late in front of each name, then press
+        Save Attendance — the whole list saves together. Teachers who checked in from their
+        own accounts already show their tick and in/out time here; approved leave shows as Leave.
+        A working day left unmarked counts as Absent automatically in the month-end report and
+        salary deduction (Saturday, Sunday and holidays excluded).
       </p>
       <div className="flex flex-wrap gap-2 mb-3">
         <label className="text-xs font-extrabold text-[var(--dim)]">Date
           <input aria-label="Staff attendance date" type="date" className={panelInput + " block mt-1"}
-            value={date} onChange={(e) => setDate(e.target.value || today())} /></label>
+            value={date} onChange={(e) => { setDate(e.target.value || today()); setMarks({}); setSheetError(""); }} /></label>
         <label className="text-xs font-extrabold text-[var(--dim)]">Portion
           <select aria-label="Staff attendance portion filter" className={panelInput + " block mt-1"}
-            value={portionFilter} onChange={(e) => setPortionFilter(e.target.value)}>
+            value={portionFilter} onChange={(e) => { setPortionFilter(e.target.value); setMarks({}); setSheetError(""); }}>
             <option value="all">All Portions</option>
             {props.allowedPortions.map((k) => (
               <option key={k} value={k}>{portionDisplayName(settings, k)}</option>
             ))}
           </select></label>
-        <span className="flex-1" />
-        {[
-          [`Checked In: ${checkedIn.length}/${teachers.length}`, "bg-emerald-100 text-emerald-800"],
-          [`Late: ${late.length}`, "bg-amber-100 text-amber-800"],
-          [`Absent: ${absent.length}`, "bg-red-100 text-red-800"],
-          [`On Leave: ${onLeave.length}`, "bg-sky-100 text-sky-800"],
-          [`Not Marked Yet: ${notMarked.length}`, "bg-slate-200 text-slate-800"],
-        ].map(([label, cls]) => (
-          <span key={label} className={`self-end px-2.5 py-1.5 rounded-full text-xs font-extrabold ${cls}`}>{label}</span>
-        ))}
+        <span className="flex items-end gap-2 pb-0.5">
+          <button type="button" className={panelBtn} aria-label="Use today for teacher attendance"
+            onClick={() => { setDate(today()); setMarks({}); setSheetError(""); }}>Today</button>
+          <button type="button" className={panelBtn} aria-label="Mark all teachers Present"
+            onClick={() => {
+              const m: Record<number, string> = {};
+              teachers.forEach((t) => { m[t.id] = "Present"; });
+              setMarks(m); setSheetError("");
+            }}>Mark All Present</button>
+        </span>
       </div>
+      {teachers.length > 0 && (
+        <div className="flex flex-wrap gap-1.5 mb-3" aria-label="Teacher attendance counts for selected date">
+          {[...ATT_MARK_OPTIONS, ...((counts["Half Day"] ?? 0) > 0 ? ["Half Day"] : []), "Not Marked"].map((st) => (
+            <span key={st} className="px-3 py-1.5 rounded-full text-xs font-extrabold text-white"
+              style={{ background: ATT_MARK_COLORS[st] ?? (st === "Half Day" ? "#0d9488" : "#64748b") }}>
+              {st} ({counts[st] ?? 0})
+            </span>
+          ))}
+          <span className="px-3 py-1.5 rounded-full text-xs font-extrabold bg-[var(--surface2)] border border-[var(--border)]">
+            Total ({teachers.length})
+          </span>
+        </div>
+      )}
+      {sheetError && <p role="alert" className="text-sm font-semibold text-red-600 mb-3">{sheetError}</p>}
       {teachers.length === 0 ? (
-        <p className="text-sm text-[var(--dim)]">No teachers in this portion yet.</p>
-      ) : (
-        <div className="grid gap-2 mb-4">
-          {teachers.map((t) => {
+        <p className="text-sm text-[var(--dim)] mb-4">No teachers in this portion yet. Add teachers first from Teachers, then all their names will appear here for attendance.</p>
+      ) : (<>
+        <div className="grid xl:grid-cols-2 gap-4 mb-4">
+          {teachers.map((t, idx) => {
             const rec = recordFor(t);
             const leave = leaveFor(t);
-            const displayStatus = rec?.d.status ?? (leave ? "On Leave" : "Not Marked Yet");
+            const current = statusOf(t);
             return (
-              <div key={t.id} className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-display font-extrabold flex-1 min-w-44">
-                    {t.d.name}
-                    <span className="block text-xs font-bold text-[var(--dim)]">
-                      {t.d.employeeId || "No ID"} • {t.d.designation || "Teacher"} • {portionDisplayName(settings, t.d.portion)}
-                      {t.d.username ? ` • @${t.d.username}` : " • No login"}
+              <div key={t.id} className="rounded-3xl bg-[var(--surface2)] px-5 py-4"
+                style={current ? { background: `${ATT_MARK_COLORS[current] ?? "#0d9488"}14` } : undefined}>
+                <div className="flex items-center gap-2.5 mb-2">
+                  <span className="w-11 h-11 rounded-full grid place-items-center font-display text-sm font-extrabold shrink-0"
+                    style={{ background: portionLight(t.d.portion), color: portionColor(t.d.portion), border: `1px solid ${portionBorder(t.d.portion)}` }} aria-hidden="true">
+                    {initialsOf(t.d.name ?? "")}
+                  </span>
+                  <span className="flex-1 min-w-0">
+                    <strong className="block leading-tight truncate">{idx + 1}. {t.d.name}</strong>
+                    <span className="block text-xs text-[var(--dim)]">
+                      {t.d.employeeId || "No ID"} • {t.d.designation || "Teacher"}
+                      {current ? "" : " • Not Marked"}
+                      {rec?.d.checkIn ? ` • In ${rec.d.checkIn}` : ""}
+                      {rec?.d.checkOut ? ` • Out ${rec.d.checkOut}` : ""}
+                      {rec && workedHours(rec.d) ? ` • ${workedHours(rec.d)}` : ""}
+                      {rec?.d.source ? ` • ${rec.d.source}` : ""}
+                      {!rec && leave ? ` • Approved leave ${leave.d.fromDate} to ${leave.d.toDate}` : ""}
+                      {current === "Half Day" ? " • Half Day (Full Edit to change)" : ""}
                     </span>
-                  </p>
-                  <span className={`px-2.5 py-1 rounded-full text-[11px] font-extrabold ${
-                    displayStatus === "Present" ? "bg-emerald-600 text-white"
-                    : displayStatus === "Late" ? "bg-amber-500 text-white"
-                    : displayStatus === "Absent" ? "bg-red-600 text-white"
-                    : displayStatus === "On Leave" ? "bg-sky-600 text-white"
-                    : displayStatus === "Half Day" ? "bg-teal-600 text-white"
-                    : "bg-slate-300 text-slate-800"}`}>
-                    {displayStatus}
                   </span>
-                  <span className="text-xs font-bold text-[var(--dim)]">
-                    {rec?.d.checkIn ? `In ${rec.d.checkIn}` : ""}
-                    {rec?.d.checkOut ? ` • Out ${rec.d.checkOut}` : ""}
-                    {rec && workedHours(rec.d) ? ` • ${workedHours(rec.d)}` : ""}
-                    {rec?.d.source ? ` • ${rec.d.source}` : ""}
-                    {!rec && leave ? `Approved leave ${leave.d.fromDate} to ${leave.d.toDate}` : ""}
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold shrink-0"
+                    style={portionPillStyle(t.d.portion)}>
+                    {portionDisplayName(settings, t.d.portion)}
                   </span>
-                </div>
-                <div className="flex flex-wrap items-end gap-2 mt-2.5">
-                  <label className="text-[11px] font-extrabold text-[var(--dim)]">Manual Status
-                    <select aria-label={`Manual attendance status for ${t.d.name}`}
-                      className={panelInput + " block mt-1 bg-[var(--surface)]"}
-                      value={rowStatus[t.id] ?? rec?.d.status ?? "Present"}
-                      onChange={(e) => setRowStatus({ ...rowStatus, [t.id]: e.target.value })}>
-                      {["Present", "Late", "Absent", "On Leave", "Half Day"].map((x) => (
-                        <option key={x}>{x}</option>
-                      ))}
-                    </select></label>
-                  <label className="text-[11px] font-extrabold text-[var(--dim)]">Check-In Time
-                    <input aria-label={`Manual check in time for ${t.d.name}`} type="time"
-                      className={panelInput + " block mt-1 bg-[var(--surface)]"}
-                      value={rowTime[t.id] ?? rec?.d.checkIn ?? ""}
-                      onChange={(e) => setRowTime({ ...rowTime, [t.id]: e.target.value })} /></label>
-                  <label className="text-[11px] font-extrabold text-[var(--dim)]">Check-Out Time
-                    <input aria-label={`Manual check out time for ${t.d.name}`} type="time"
-                      className={panelInput + " block mt-1 bg-[var(--surface)]"}
-                      value={rowOutTime[t.id] ?? rec?.d.checkOut ?? ""}
-                      onChange={(e) => setRowOutTime({ ...rowOutTime, [t.id]: e.target.value })} /></label>
-                  <button type="button" disabled={props.busy}
-                    aria-label={`${rec ? "Correct" : "Mark"} attendance for ${t.d.name}`}
-                    onClick={() => void manualMark(t)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-extrabold disabled:opacity-50"
-                    style={{ background: settings.theme }}>
-                    <CheckCircle2 size={14} />{rec ? "Save Correction" : "Mark Attendance"}
-                  </button>
                   {rec && (
-                    <button type="button" className={panelBtn} aria-label={`Edit attendance record of ${t.d.name}`}
+                    <button type="button" className={panelBtn + " shrink-0"} aria-label={`Edit attendance record of ${t.d.name}`}
                       onClick={() => props.onEdit(rec)}>
                       <Pencil size={14} />Full Edit
                     </button>
                   )}
                 </div>
+                <div className="grid grid-cols-4 gap-1.5" role="group"
+                  aria-label={`Mark attendance for ${t.d.name}`}>
+                  {ATT_MARK_OPTIONS.map((st) => (
+                    <button key={st} type="button" aria-pressed={current === st}
+                      aria-label={`${t.d.name} ${st}`}
+                      onClick={() => {
+                        setMarks((prev) => ({ ...prev, [t.id]: st }));
+                        setSheetError("");
+                      }}
+                      className={`relative min-h-11 px-1 py-2 rounded-xl text-[13px] sm:text-sm font-extrabold border ${current === st ? "text-white border-transparent" : "bg-[var(--surface)]"}`}
+                      style={current === st
+                        ? { background: ATT_MARK_COLORS[st] }
+                        : { color: ATT_MARK_COLORS[st], borderColor: ATT_MARK_COLORS[st] }}>
+                      {current === st && (
+                        <span className="absolute -top-2 -right-1 w-5 h-5 rounded-full bg-white grid place-items-center shadow border"
+                          style={{ color: ATT_MARK_COLORS[st], borderColor: ATT_MARK_COLORS[st] }} aria-hidden="true">
+                          <Check size={13} strokeWidth={3.5} />
+                        </span>
+                      )}
+                      {st}
+                    </button>
+                  ))}
+                </div>
               </div>
             );
           })}
         </div>
-      )}
+        <div className="sticky bottom-3 z-20 mb-4">
+          <button type="button" disabled={props.busy || teachers.length === 0}
+            className="inline-flex items-center gap-2 px-5 py-3.5 min-h-12 rounded-2xl text-white text-base font-bold shadow-xl disabled:opacity-50 w-full justify-center"
+            style={{ background: settings.theme }}
+            aria-label="Save teacher attendance"
+            onClick={() => void saveSheet()}>
+            <CheckCircle2 size={18} />{props.busy ? "Saving…" : `Save Attendance (${markedCount}/${teachers.length} marked)`}
+          </button>
+        </div>
+      </>)}
 
       <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface2)] p-3.5">
         <div className="flex flex-wrap items-center gap-2 mb-2.5">
