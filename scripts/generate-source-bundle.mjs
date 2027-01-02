@@ -44,6 +44,7 @@ const SOURCE_FILES = [
   "vercel.json",
   ".env.example",
   "client/index.html",
+  "client/public/.well-known/assetlinks.json",
   "client/src/App.tsx",
   "client/src/api.ts",
   "client/src/main.tsx",
