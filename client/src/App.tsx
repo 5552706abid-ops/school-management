@@ -4582,7 +4582,7 @@ export function App() {
                 </div>
               ) : (
                 <div className="bg-[var(--surface)] border border-[var(--border)] rounded-2xl overflow-hidden">
-                  <div className="overflow-x-auto hidden md:block">
+                  <div className="wide-table-scroll wide-table-actions overflow-x-auto hidden md:block">
                     <table className="w-full text-sm">
                       <thead><tr className="bg-[var(--surface2)] text-left">
                         <th className="px-3 py-2.5"><input type="checkbox" aria-label="Select all visible records"
@@ -7880,7 +7880,7 @@ function TimetablePanel(props: {
   );
   const renderGrid = (rows: Rec[]) => (
     <>
-      <div className="hidden md:block overflow-x-auto">
+      <div className="wide-table-scroll hidden md:block overflow-x-auto">
         <table className="w-full text-xs" style={{ minWidth: 640 }}>
           <thead>
             <tr>
@@ -10006,7 +10006,7 @@ function StaffAttendanceLivePanel(props: {
             <Download size={14} />Export CSV
           </button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="wide-table-scroll overflow-x-auto">
           <table className="w-full text-sm" style={{ minWidth: 620 }}>
             <thead>
               <tr className="text-left text-xs text-[var(--dim)]">
@@ -10083,7 +10083,7 @@ function StaffAttendanceLivePanel(props: {
             <span className="px-2.5 py-1.5 rounded-full bg-sky-100 text-sky-900">Leave {reportSummary.leave}</span>
             <span className="px-2.5 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)]">Working days {reportSummary.workingDays} • {reportSummary.pct}%</span>
           </div>
-          <div className="overflow-x-auto">
+          <div className="wide-table-scroll overflow-x-auto">
             <table className="w-full text-sm" style={{ minWidth: 560 }}>
               <thead><tr className="text-left text-xs text-[var(--dim)]">
                 <th className="py-1.5 pr-2">Date</th><th className="py-1.5 pr-2">Day</th>
@@ -10879,7 +10879,7 @@ function CustomReportBuilder({ records, settings, cur }: { records: Rec[]; setti
           }}><Printer size={14} />Print Now</button>
       </div>
       {rows.length === 0 ? <p className="text-sm text-[var(--dim)]">No rows match these filters.</p> : (
-        <div className="overflow-x-auto">
+        <div className="wide-table-scroll overflow-x-auto">
           <table className="w-full text-sm min-w-[560px]">
             <thead><tr className="bg-[var(--surface2)] text-left">
               {cols.map((c) => <th key={c} className="px-3 py-2 font-bold capitalize whitespace-nowrap">{c.replace(/([A-Z])/g, " $1")}</th>)}

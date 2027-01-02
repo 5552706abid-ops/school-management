@@ -61,3 +61,36 @@ button:active { transform: scale(.985); }
 .sidebar-scroll::-webkit-scrollbar, .main-scroll::-webkit-scrollbar { width: 8px; }
 .sidebar-scroll::-webkit-scrollbar-thumb, .main-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 40%, transparent); border-radius: 999px; }
 .sidebar-scroll::-webkit-scrollbar-track, .main-scroll::-webkit-scrollbar-track { background: transparent; }
+
+/* Wide tables: the box is capped to the viewport so the left-right
+   (horizontal) scrollbar is always visible at the bottom of the box —
+   no need to scroll to the very end of all rows to slide sideways.
+   Rows scroll inside the box, the header stays pinned on top, and the
+   Actions column stays pinned on the right. */
+.wide-table-scroll {
+  overflow: auto;
+  max-height: calc(100dvh - 15rem);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--accent) 55%, transparent) var(--surface2);
+}
+@media (max-width: 767px) {
+  .wide-table-scroll { max-height: calc(100dvh - 12rem); }
+}
+.wide-table-scroll::-webkit-scrollbar { width: 10px; height: 12px; }
+.wide-table-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 999px; border: 2px solid var(--surface); }
+.wide-table-scroll::-webkit-scrollbar-track { background: var(--surface2); }
+.wide-table-scroll::-webkit-scrollbar-corner { background: var(--surface2); }
+.wide-table-scroll table { border-collapse: separate; border-spacing: 0; }
+.wide-table-scroll thead th {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--surface2);
+  box-shadow: inset 0 -1px 0 var(--border);
+}
+.wide-table-actions thead th:last-child,
+.wide-table-actions tbody td:last-child {
+  position: sticky; right: 0;
+  box-shadow: -10px 0 14px -10px rgba(0, 0, 0, 0.35), inset 1px 0 0 var(--border);
+}
+.wide-table-actions thead th:last-child { z-index: 6; background: var(--surface2); }
+.wide-table-actions tbody td:last-child { z-index: 4; background: var(--surface); }
