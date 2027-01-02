@@ -1557,6 +1557,47 @@ export const Actions = {
           });
           e = { key: e.key, value: JSON.stringify(clean) };
         }
+        if (e.key === "keyboardShortcuts") {
+          // Settings → Keyboard Shortcuts: keep only known shortcut
+          // ids with valid, non-reserved, non-duplicated combos, so
+          // changed keys persist in server settings after reload/
+          // login and on every device. Anything else is dropped and
+          // the client falls back to that shortcut's default key.
+          const ids = ["search", "print", "dashboard", "students", "teachers",
+            "fees", "attendance", "exams", "messages", "help"];
+          const reserved = new Set(["ctrl+t", "ctrl+w", "ctrl+n", "ctrl+q",
+            "ctrl+shift+t", "ctrl+shift+w", "ctrl+shift+n", "alt+f4"]);
+          const keyRe = /^([a-z0-9]|f([1-9]|1[0-2])|[/.,;\-=\[\]])$/;
+          let stored: Record<string, unknown> = {};
+          try {
+            const raw = JSON.parse(e.value) as unknown;
+            if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+              stored = raw as Record<string, unknown>;
+            }
+          } catch { stored = {}; }
+          const clean: Record<string, string> = {};
+          const used = new Set<string>();
+          for (const id of ids) {
+            const value = stored[id];
+            if (typeof value !== "string") continue;
+            const parts = value.trim().toLowerCase().split("+")
+              .map((x) => x.trim()).filter(Boolean);
+            if (!parts.length) continue;
+            const key = parts[parts.length - 1] ?? "";
+            const mods = parts.slice(0, -1);
+            if (!keyRe.test(key)) continue;
+            if (mods.some((m) => !["ctrl", "alt", "shift"].includes(m))) continue;
+            if (new Set(mods).size !== mods.length) continue;
+            const ordered = ["ctrl", "alt", "shift"].filter((m) => mods.includes(m));
+            const combo = [...ordered, key].join("+");
+            if (!ordered.includes("ctrl") && !ordered.includes("alt")
+              && !/^f([1-9]|1[0-2])$/.test(key) && combo !== "shift+/") continue;
+            if (reserved.has(combo) || used.has(combo)) continue;
+            used.add(combo);
+            clean[id] = combo;
+          }
+          e = { key: e.key, value: JSON.stringify(clean) };
+        }
         if (e.key === "sharedTeacherLogin") {
           e = { key: e.key, value: e.value === "on" ? "on" : "off" };
         }
