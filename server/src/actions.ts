@@ -11,7 +11,10 @@
    ===================================================================== */
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { db as neonDb, type Db } from "./db.js";
+import { getDb, type Db, type ServerEnv } from "./db.js";
+
+export type { ServerEnv };
+let currentEnv: ServerEnv = {};
 import * as schema from "./schema.js";
 
 export type Ctx = {
@@ -35,10 +38,12 @@ function defineAction<Req extends z.ZodTypeAny, Res extends z.ZodTypeAny>(
   return def;
 }
 
-export function makeCtx(authenticated: boolean): Ctx {
+export function makeCtx(authenticated: boolean, env: ServerEnv = {}): Ctx {
+  currentEnv = env;
+  const databaseUrl = env.DATABASE_URL;
   return {
     viewer: authenticated ? { authenticated: true, isOwner: true } : null,
-    db: <T,>() => neonDb,
+    db: <T,>() => getDb(databaseUrl),
     invalidateQueries: () => { /* client refetches/polls itself */ },
   };
 }
@@ -51,8 +56,8 @@ export function makeCtx(authenticated: boolean): Ctx {
 // defaults below are only the fallback. Change every password in
 // Settings/Users immediately after first login.
 const initialPassword = (envName: string, fallback: string) =>
-  process.env[envName] || fallback;
-const DEFAULT_USERS: Record<string, string> = {
+  currentEnv[envName] || (typeof process !== "undefined" ? process.env[envName] : undefined) || fallback;
+const defaultUsers = (): Record<string, string> => ({
   Admin: initialPassword("INITIAL_ADMIN_PASSWORD", "admin123"),
   Principal: initialPassword("INITIAL_PRINCIPAL_PASSWORD", "principal123"),
   Teacher: initialPassword("INITIAL_TEACHER_PASSWORD", "teacher123"),
@@ -60,7 +65,12 @@ const DEFAULT_USERS: Record<string, string> = {
   Reception: initialPassword("INITIAL_RECEPTION_PASSWORD", "reception123"),
   Coordinator: initialPassword("INITIAL_COORDINATOR_PASSWORD", "coordinator123"),
   "Vice Principal": initialPassword("INITIAL_VICE_PRINCIPAL_PASSWORD", "viceprincipal123"),
-};
+});
+const DEFAULT_USERS = new Proxy({} as Record<string, string>, {
+  get: (_t, prop) => defaultUsers()[prop as string],
+  ownKeys: () => Reflect.ownKeys(defaultUsers()),
+  getOwnPropertyDescriptor: (_t, prop) => ({ enumerable: true, configurable: true, value: defaultUsers()[prop as string] }),
+});
 // School records are sensitive: only the verified Space owner may read or
 // change them. The Admin/Principal/Teacher/Accountant/Reception login then
 // controls which modules are shown in the interface.
