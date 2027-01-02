@@ -8,7 +8,7 @@ import {
   IdCard, Receipt, Award, Database, RefreshCw, Eye, Bell, CalendarDays, Megaphone,
   ClipboardList, UserPlus, BookMarked, Landmark, History, Trash, Moon, Sun,
   Star, Copy, UserRound, ArrowUpCircle, Wallet2, Sparkles, Filter, Flower2, Layers, Code,
-  ArrowLeft, UserCheck, UserX, MessageSquare, Send, Link2, BellRing, CheckCheck, KeyRound, Check, ChevronDown, MessageCircle, Menu, MonitorDown, Camera, ImagePlus,
+  ArrowLeft, UserCheck, UserX, MessageSquare, Send, Link2, BellRing, CheckCheck, KeyRound, Check, ChevronDown, MessageCircle, Menu, MonitorDown, Camera, ImagePlus, Keyboard,
 } from "lucide-react";
 import { api } from "./api";
 import { downloadSourceCode, downloadDesktopSetup, SOURCE_FILE_COUNT, SOURCE_TOTAL_BYTES, DESKTOP_FILE_COUNT } from "./sourceExport";
@@ -23,6 +23,22 @@ type ModuleCfg = { key: string; label: string; icon: typeof Users; singular: str
 
 const CLASSES = ["Nursery", "KG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"];
 const SUBJECTS = ["English", "Urdu", "Mathematics", "Science", "Islamiyat", "Social Studies", "Computer", "Physics", "Chemistry", "Biology", "Pakistan Studies", "Art", "Physical Education"];
+/* Keyboard shortcuts — shown in the ? help modal and in
+   Settings → Keyboard Shortcuts. Alt+letter jumps between modules,
+   Ctrl+K search, Ctrl+P prints the open preview/report. */
+const SHORTCUTS: { keys: string; action: string }[] = [
+  { keys: "Ctrl + K", action: "Search anything (students, teachers, fees…)" },
+  { keys: "Ctrl + P", action: "Print — open preview / report, same tab" },
+  { keys: "Alt + D", action: "Dashboard" },
+  { keys: "Alt + S", action: "Students" },
+  { keys: "Alt + T", action: "Teachers" },
+  { keys: "Alt + F", action: "Fees" },
+  { keys: "Alt + A", action: "Attendance" },
+  { keys: "Alt + E", action: "Exams / Results" },
+  { keys: "Alt + M", action: "Messages" },
+  { keys: "?  or  Alt + /", action: "Show this shortcuts list" },
+  { keys: "Esc", action: "Close search / shortcuts / sheet" },
+];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /* ---------- Portions (Boys / Girls wings) ----------
@@ -1574,7 +1590,7 @@ function wrapPrintHtml(title: string, bodyHtml: string, printer?: PrinterProfile
        printing before images load gave blank logo/photo boxes. */
     + `<script>(function(){var done=false;function go(){if(done)return;done=true;`
     + `window.focus();window.print();}`
-    + `window.addEventListener("afterprint",function(){if(window.opener)setTimeout(function(){window.close()},300)});`
+    + `window.addEventListener("afterprint",function(){try{if(window.parent&&window.parent!==window)window.parent.postMessage("school-print-done","*")}catch(e){}});`
     + `function ready(){var imgs=[].slice.call(document.images||[]);`
     + `var waits=imgs.filter(function(i){return !i.complete}).map(function(i){`
     + `return new Promise(function(r){i.onload=r;i.onerror=r})});`
@@ -1588,38 +1604,43 @@ function docPrintHtml(settings: Record<string, string>, kind: string, title: str
   const printer = printerForDoc(settings, kind);
   return wrapPrintHtml(title, bodyHtml, printer, pageOptsFor(kind, printer));
 }
-/* Print buttons open the print dialog straight away: the document
-   opens with the Settings default printer profile's paper size,
-   copies and margins already applied, and the printer connected to
-   this computer appears in the dialog by itself — just press Print.
+/* Print buttons open the print dialog straight away IN THE SAME TAB:
+   the document is loaded into a hidden full-size iframe on this page
+   and the dialog opens over the current screen — no new tab/window
+   ever opens, and closing the dialog returns to the same screen.
+   The Settings default printer profile's paper size, copies and
+   margins are already applied, and the printer connected to this
+   computer appears in the dialog by itself — just press Print.
    Honest limit: browsers never let a website silently auto-detect
    and print to a printer without that dialog, for safety.
-   Returns false only if the browser blocked both routes, so the
-   caller can fall back to downloading the print file. */
+   Returns false only if the iframe route fails, so the caller can
+   fall back to downloading the print file. */
 function openPrintDialog(html: string): boolean {
-  /* Open the window synchronously inside the click so popup
-     blockers allow it, then write the print file into it. */
   try {
-    const win = window.open("", "_blank");
-    if (win) {
-      win.document.open();
-      win.document.write(html);
-      win.document.close();
-      return true;
-    }
-  } catch { /* fall through to the iframe route */ }
-  try {
+    document.getElementById("school-print-frame")?.remove();
     const frame = document.createElement("iframe");
+    frame.id = "school-print-frame";
     frame.setAttribute("aria-hidden", "true");
-    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden";
+    frame.setAttribute("title", "Print");
+    /* Full-size but invisible: a tiny frame squeezes the page in
+       some browsers, a visible one would cover the app. */
+    frame.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;visibility:hidden;z-index:-1";
     frame.srcdoc = html;
     /* The print file's own script opens the dialog once images are
-       ready — do not call print() here as well (double dialog). */
+       ready — do not call print() here as well (double dialog).
+       It posts "school-print-done" after the dialog closes so the
+       frame is cleaned up and the same screen is back in front. */
+    const cleanup = () => { window.removeEventListener("message", onDone); frame.remove(); };
+    const onDone = (e: MessageEvent) => {
+      if (e.data === "school-print-done") window.setTimeout(cleanup, 400);
+    };
+    window.addEventListener("message", onDone);
     frame.onload = () => {
       try { frame.contentWindow?.focus(); } catch { /* focus is optional */ }
-      window.setTimeout(() => frame.remove(), 180000);
     };
     document.body.appendChild(frame);
+    if (!frame.contentWindow) { cleanup(); return false; }
+    window.setTimeout(cleanup, 180000);
     return true;
   } catch {
     return false;
@@ -2594,6 +2615,7 @@ export function App() {
   const [feeGen, setFeeGen] = useState({ scope: "class", className: "Class 5", portion: "boys", month: thisMonth(), year: String(new Date().getFullYear()), exam: "500", transport: "0", installments: "1" });
   const [busy, setBusy] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState("");
   const [sortBy, setSortBy] = useState("default");
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -2608,7 +2630,7 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setGlobalSearchOpen(true); }
-      if (e.key === "Escape") { setGlobalSearchOpen(false); setAttSheetOpen(false); }
+      if (e.key === "Escape") { setGlobalSearchOpen(false); setAttSheetOpen(false); setShortcutsOpen(false); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -3083,6 +3105,43 @@ export function App() {
       return next;
     });
   };
+
+  /* Keyboard shortcuts: Ctrl+K search, Ctrl+P print preview/report
+     (same tab), Alt+letter module jumps, ? / Alt+/ help list.
+     While typing in a field only the Ctrl shortcuts work, so normal
+     typing never triggers a jump. Jumps respect role permissions. */
+  useEffect(() => {
+    const onShortcut = (e: KeyboardEvent) => {
+      if (!role) return;
+      const target = e.target as HTMLElement | null;
+      const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"
+        || target.tagName === "SELECT" || target.isContentEditable);
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
+        e.preventDefault();
+        const btn = document.querySelector<HTMLButtonElement>("[data-print-now]");
+        if (btn) btn.click();
+        else flash("Print ke liye pehle koi challan / report / card preview kholein, phir Ctrl+P dabayein.");
+        return;
+      }
+      if (typing || e.ctrlKey || e.metaKey) return;
+      if (e.key === "?" || (e.altKey && e.key === "/")) {
+        e.preventDefault(); setShortcutsOpen(true); return;
+      }
+      if (!e.altKey) return;
+      const jumps: Record<string, string> = {
+        d: "dashboard", s: "students", t: "teachers", f: "fees",
+        a: "attendance", e: "exams", m: "messages",
+      };
+      const dest = jumps[e.key.toLowerCase()];
+      if (!dest) return;
+      e.preventDefault();
+      if (dest === "dashboard" || dest === "messages" || allowed.includes(dest)) goView(dest);
+      else flash("Ye module aap ke role ke liye allowed nahi hai.");
+    };
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, allowed.join(","), view]);
 
   async function doLogin(e: FormEvent) {
     e.preventDefault();
@@ -5236,7 +5295,7 @@ export function App() {
                 </span>
                 <span className="flex-1" />
                 <button type="button" className={btnAccent} style={{ background: settings.theme }}
-                  aria-label={`Print ${docLabel} now`}
+                  data-print-now="1" aria-label={`Print ${docLabel} now`}
                   onClick={() => {
                     const el = document.getElementById("print-area");
                     const html = wrapPrintHtml(settings.schoolName || docLabel, el?.outerHTML ?? "", selectedPrinter,
@@ -5325,7 +5384,7 @@ export function App() {
               }}>
               <PrintDoc kind={printState.kind} rec={printState.rec} all={records} settings={settings} format={selectedFormat} />
             </div>
-            <p className="text-center text-xs text-white/80 mt-3">Print Now opens the print dialog directly — your connected printer will be there, just press Print.</p>
+            <p className="text-center text-xs text-white/80 mt-3">Print Now opens the print dialog in this same tab (no new tab) — your connected printer will be there, just press Print. Shortcut: Ctrl+P.</p>
           </div>
         </div>
         );
@@ -5340,6 +5399,29 @@ export function App() {
               catch { flash("Could not restore."); }
             }}>Undo</button>
           <button type="button" aria-label="Dismiss undo" className="shrink-0" onClick={() => setUndoDelete(null)}><X size={16} /></button>
+        </div>
+      )}
+
+      {shortcutsOpen && (
+        <div className="fixed inset-0 z-50 bg-black/60 overflow-y-auto p-3" role="dialog" aria-label="Keyboard shortcuts"
+          onClick={() => setShortcutsOpen(false)}>
+          <div className="mx-auto my-10 max-w-md bg-[var(--surface)] text-[var(--text)] rounded-3xl p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center gap-2 mb-4">
+              <Keyboard size={20} />
+              <h3 className="font-display text-lg font-extrabold flex-1">Keyboard Shortcuts</h3>
+              <button type="button" aria-label="Close shortcuts" className={btnGhost} onClick={() => setShortcutsOpen(false)}><X size={16} /></button>
+            </div>
+            <div className="space-y-2">
+              {SHORTCUTS.map((sc) => (
+                <div key={sc.keys} className="flex items-center gap-3">
+                  <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] text-xs font-extrabold">{sc.keys}</kbd>
+                  <span className="text-sm font-semibold">{sc.action}</span>
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-[var(--dim)] mt-4">Typing ke doran Alt shortcuts nahi chalte — Ctrl+K aur Ctrl+P hamesha chalte hain. Print hamesha isi tab mein hota hai, new tab nahi khulta.</p>
+          </div>
         </div>
       )}
 
@@ -10873,7 +10955,7 @@ function Reports({ records, settings, cur, reportType, setReportType, portionLab
         <span className="flex-1" />
         <button type="button" aria-label="Export report CSV" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm font-semibold"
           onClick={() => def && download(`${reportType}.csv`, toCsv(def.rows), "text/csv")}><Download size={16} />CSV</button>
-        <button type="button" aria-label="Print report now" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-bold"
+        <button type="button" data-print-now="1" aria-label="Print report now" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-sm font-bold"
           style={{ background: settings.theme }}
           onClick={() => {
             const el = document.getElementById("report-print");
@@ -10976,7 +11058,7 @@ function CustomReportBuilder({ records, settings, cur }: { records: Rec[]; setti
           onClick={() => download(`custom-${moduleKey}-report.csv`, toCsv(rows.map((r) => Object.fromEntries(cols.map((c) => [c, cellValue(r, c, cur, settings)])))), "text/csv")}>
           <Download size={14} />Export CSV</button>
         <button type="button" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-white text-sm font-bold" style={{ background: settings.theme }}
-          aria-label="Print custom report now"
+          data-print-now="1" aria-label="Print custom report now"
           onClick={() => {
             const head = cols.map((c) => `<th style="text-align:left;padding:8px;background:${escapeHtml(settings.theme ?? "#065f46")};color:#fff">${escapeHtml(c)}</th>`).join("");
             const body = rows.map((r) => `<tr>${cols.map((c) => `<td style="padding:8px;border-bottom:1px solid #e5e7eb">${escapeHtml(cellValue(r, c, cur, settings))}</td>`).join("")}</tr>`).join("");
@@ -11618,6 +11700,24 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
           </div>
         );
       })())}
+
+      {section("Keyboard Shortcuts", Keyboard, (
+        <div>
+          <p className="text-xs text-[var(--dim)] mb-3">
+            Keyboard se jaldi kaam karein — kahin bhi <strong>?</strong> ya <strong>Alt + /</strong> dabane se
+            yehi list khul jati hai, <strong>Esc</strong> se band ho jati hai. Print (<strong>Ctrl + P</strong>)
+            hamesha isi tab mein hota hai, new tab nahi khulta. Typing ke doran Alt shortcuts nahi chalte.
+          </p>
+          <div className="grid sm:grid-cols-2 gap-2">
+            {SHORTCUTS.map((sc) => (
+              <div key={sc.keys} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
+                <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-extrabold">{sc.keys}</kbd>
+                <span className="text-sm font-semibold">{sc.action}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
 
       {section("Theme — Choose Your Colours", Eye, (
         <div>
