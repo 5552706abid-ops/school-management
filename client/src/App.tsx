@@ -23,22 +23,83 @@ type ModuleCfg = { key: string; label: string; icon: typeof Users; singular: str
 
 const CLASSES = ["Nursery", "KG", "Class 1", "Class 2", "Class 3", "Class 4", "Class 5", "Class 6", "Class 7", "Class 8", "Class 9", "Class 10", "Class 11", "Class 12"];
 const SUBJECTS = ["English", "Urdu", "Mathematics", "Science", "Islamiyat", "Social Studies", "Computer", "Physics", "Chemistry", "Biology", "Pakistan Studies", "Art", "Physical Education"];
-/* Keyboard shortcuts — shown in the ? help modal and in
-   Settings → Keyboard Shortcuts. Alt+letter jumps between modules,
-   Ctrl+K search, Ctrl+P prints the open preview/report. */
-const SHORTCUTS: { keys: string; action: string }[] = [
-  { keys: "Ctrl + K", action: "Search anything (students, teachers, fees…)" },
-  { keys: "Ctrl + P", action: "Print — open preview / report, same tab" },
-  { keys: "Alt + D", action: "Dashboard" },
-  { keys: "Alt + S", action: "Students" },
-  { keys: "Alt + T", action: "Teachers" },
-  { keys: "Alt + F", action: "Fees" },
-  { keys: "Alt + A", action: "Attendance" },
-  { keys: "Alt + E", action: "Exams / Results" },
-  { keys: "Alt + M", action: "Messages" },
-  { keys: "?  or  Alt + /", action: "Show this shortcuts list" },
-  { keys: "Esc", action: "Close search / shortcuts / sheet" },
+/* Keyboard shortcuts — shown in the help modal and changeable in
+   Settings → Keyboard Shortcuts (Change → press new key → Save).
+   Saved permanently in server settings (keyboardShortcuts JSON), so
+   the chosen keys work after reload/login and on every device.
+   Defaults: Ctrl+K search, Ctrl+P print (same tab), Alt+letter
+   module jumps, Alt+/ (or ?) shortcuts list, Esc closes. */
+type ShortcutId = "search" | "print" | "dashboard" | "students" | "teachers"
+  | "fees" | "attendance" | "exams" | "messages" | "help";
+const SHORTCUT_DEFS: { id: ShortcutId; action: string; def: string }[] = [
+  { id: "search", action: "Search anything (students, teachers, fees…)", def: "ctrl+k" },
+  { id: "print", action: "Print — open preview / report, same tab", def: "ctrl+p" },
+  { id: "dashboard", action: "Dashboard", def: "alt+d" },
+  { id: "students", action: "Students", def: "alt+s" },
+  { id: "teachers", action: "Teachers", def: "alt+t" },
+  { id: "fees", action: "Fees", def: "alt+f" },
+  { id: "attendance", action: "Attendance", def: "alt+a" },
+  { id: "exams", action: "Exams / Results", def: "alt+e" },
+  { id: "messages", action: "Messages", def: "alt+m" },
+  { id: "help", action: "Show this shortcuts list", def: "alt+/" },
 ];
+const SHORTCUT_KEY_RE = /^([a-z0-9]|f([1-9]|1[0-2])|[/.,;\-=\[\]])$/;
+/* Browser/OS-reserved combos that can never reach the page. */
+const RESERVED_SHORTCUTS = new Set([
+  "ctrl+t", "ctrl+w", "ctrl+n", "ctrl+q", "ctrl+shift+t", "ctrl+shift+w",
+  "ctrl+shift+n", "alt+f4", "ctrl+alt+delete",
+]);
+function normalizeShortcutCombo(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const parts = raw.trim().toLowerCase().split("+").map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) return null;
+  const key = parts[parts.length - 1] ?? "";
+  const mods = parts.slice(0, -1);
+  if (!SHORTCUT_KEY_RE.test(key)) return null;
+  if (mods.some((m) => !["ctrl", "alt", "shift"].includes(m))) return null;
+  if (new Set(mods).size !== mods.length) return null;
+  const ordered = ["ctrl", "alt", "shift"].filter((m) => mods.includes(m));
+  const combo = [...ordered, key].join("+");
+  /* Plain letters/digits would fire while typing — require Ctrl/Alt
+     (F-keys and ? style shift+/ are allowed on their own). */
+  if (!ordered.includes("ctrl") && !ordered.includes("alt")
+    && !/^f([1-9]|1[0-2])$/.test(key) && combo !== "shift+/") return null;
+  if (RESERVED_SHORTCUTS.has(combo)) return null;
+  return combo;
+}
+function parseKeyboardShortcuts(settings: Record<string, string>): Record<ShortcutId, string> {
+  let stored: Record<string, unknown> = {};
+  try {
+    const raw = JSON.parse(settings.keyboardShortcuts || "{}") as unknown;
+    if (raw && typeof raw === "object" && !Array.isArray(raw)) stored = raw as Record<string, unknown>;
+  } catch { stored = {}; }
+  const out = {} as Record<ShortcutId, string>;
+  const used = new Set<string>();
+  for (const def of SHORTCUT_DEFS) {
+    const combo = normalizeShortcutCombo(stored[def.id]);
+    out[def.id] = combo && !used.has(combo) ? combo : def.def;
+    used.add(out[def.id]);
+  }
+  return out;
+}
+function formatShortcutCombo(combo: string): string {
+  if (combo === "shift+/") return "?";
+  return combo.split("+").map((part) =>
+    part === "ctrl" ? "Ctrl" : part === "alt" ? "Alt" : part === "shift" ? "Shift"
+      : part.length === 1 ? part.toUpperCase() : part.toUpperCase()).join(" + ");
+}
+/* Combo for a real keydown, or null for a lone modifier press. */
+function eventShortcutCombo(e: KeyboardEvent): string | null {
+  if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return null;
+  let key = e.key.toLowerCase();
+  if (key === "?") key = "/";
+  if (key === " ") key = "space";
+  const mods: string[] = [];
+  if (e.ctrlKey || e.metaKey) mods.push("ctrl");
+  if (e.altKey) mods.push("alt");
+  if (e.shiftKey) mods.push("shift");
+  return normalizeShortcutCombo([...mods, key].join("+"));
+}
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /* ---------- Portions (Boys / Girls wings) ----------
@@ -1050,7 +1111,7 @@ const ROLES: Record<string, { modules: string[]; desc: string }> = {
 const DEFAULT_SETTINGS: Record<string, string> = {
   schoolName: "My School", tagline: "Knowledge • Discipline • Character", address: "", phone: "", email: "",
   schoolLogo: "", logoGirls: "", logoBoys: "",
-  principalName: "", session: "2026-27", currency: "Rs", theme: "#064e3b", themeName: "emerald-gold", customThemes: "[]",
+  principalName: "", session: "2026-27", currency: "Rs", theme: "#064e3b", themeName: "emerald-gold", customThemes: "[]", keyboardShortcuts: "{}",
   challanFormat: "1", reportCardFormat: "1", idCardFormat: "8", printFormat: "1", salaryFormat: "1",
   idCardColor: "", idCardTagline: "", idCardValidity: "",
   lateFeePerDay: "50", passingMarks: "40", receiptPrefix: "FEE-", admissionPrefix: "ADM-",
@@ -2629,7 +2690,6 @@ export function App() {
     () => { try { return (JSON.parse(localStorage.getItem("school-recent") ?? "[]") as string[]).filter((v) => v !== "inventory"); } catch { return []; } });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setGlobalSearchOpen(true); }
       if (e.key === "Escape") { setGlobalSearchOpen(false); setAttSheetOpen(false); setShortcutsOpen(false); }
     };
     window.addEventListener("keydown", onKey);
@@ -3106,42 +3166,44 @@ export function App() {
     });
   };
 
-  /* Keyboard shortcuts: Ctrl+K search, Ctrl+P print preview/report
-     (same tab), Alt+letter module jumps, ? / Alt+/ help list.
-     While typing in a field only the Ctrl shortcuts work, so normal
-     typing never triggers a jump. Jumps respect role permissions. */
+  /* Keyboard shortcuts: keys come from Settings → Keyboard
+     Shortcuts (saved in server settings), defaults Ctrl+K search,
+     Ctrl+P print preview/report (same tab), Alt+letter module
+     jumps, Alt+/ or ? help list. While typing in a field only
+     Ctrl combos work, so normal typing never triggers a jump.
+     Jumps respect role permissions. Changed keys work at once. */
   useEffect(() => {
+    const keys = parseKeyboardShortcuts(settings);
     const onShortcut = (e: KeyboardEvent) => {
       if (!role) return;
+      const combo = eventShortcutCombo(e);
+      if (!combo) return;
       const target = e.target as HTMLElement | null;
       const typing = !!target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA"
         || target.tagName === "SELECT" || target.isContentEditable);
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "p") {
-        e.preventDefault();
+      if (typing && !combo.startsWith("ctrl+")) return;
+      const hit = (Object.keys(keys) as ShortcutId[]).find((id) => keys[id] === combo);
+      /* ? opens the list only while Help is still on its default. */
+      const helpByQuestion = !hit && combo === "shift+/" && keys.help === "alt+/";
+      if (!hit && !helpByQuestion) return;
+      e.preventDefault();
+      const id = hit ?? "help";
+      if (id === "search") { setGlobalSearchOpen(true); return; }
+      if (id === "help") { setShortcutsOpen(true); return; }
+      if (id === "print") {
         const btn = document.querySelector<HTMLButtonElement>("[data-print-now]");
         if (btn) btn.click();
-        else flash("Print ke liye pehle koi challan / report / card preview kholein, phir Ctrl+P dabayein.");
+        else flash(`Print ke liye pehle koi challan / report / card preview kholein, phir ${formatShortcutCombo(keys.print)} dabayein.`);
         return;
       }
-      if (typing || e.ctrlKey || e.metaKey) return;
-      if (e.key === "?" || (e.altKey && e.key === "/")) {
-        e.preventDefault(); setShortcutsOpen(true); return;
-      }
-      if (!e.altKey) return;
-      const jumps: Record<string, string> = {
-        d: "dashboard", s: "students", t: "teachers", f: "fees",
-        a: "attendance", e: "exams", m: "messages",
-      };
-      const dest = jumps[e.key.toLowerCase()];
-      if (!dest) return;
-      e.preventDefault();
+      const dest = id;
       if (dest === "dashboard" || dest === "messages" || allowed.includes(dest)) goView(dest);
       else flash("Ye module aap ke role ke liye allowed nahi hai.");
     };
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [role, allowed.join(","), view]);
+  }, [role, allowed.join(","), view, settings.keyboardShortcuts]);
 
   async function doLogin(e: FormEvent) {
     e.preventDefault();
@@ -5384,7 +5446,7 @@ export function App() {
               }}>
               <PrintDoc kind={printState.kind} rec={printState.rec} all={records} settings={settings} format={selectedFormat} />
             </div>
-            <p className="text-center text-xs text-white/80 mt-3">Print Now opens the print dialog in this same tab (no new tab) — your connected printer will be there, just press Print. Shortcut: Ctrl+P.</p>
+            <p className="text-center text-xs text-white/80 mt-3">Print Now opens the print dialog in this same tab (no new tab) — your connected printer will be there, just press Print. Shortcut: {formatShortcutCombo(parseKeyboardShortcuts(settings).print)}.</p>
           </div>
         </div>
         );
@@ -5413,14 +5475,18 @@ export function App() {
               <button type="button" aria-label="Close shortcuts" className={btnGhost} onClick={() => setShortcutsOpen(false)}><X size={16} /></button>
             </div>
             <div className="space-y-2">
-              {SHORTCUTS.map((sc) => (
-                <div key={sc.keys} className="flex items-center gap-3">
-                  <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] text-xs font-extrabold">{sc.keys}</kbd>
+              {SHORTCUT_DEFS.map((sc) => (
+                <div key={sc.id} className="flex items-center gap-3">
+                  <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] text-xs font-extrabold">{sc.id === "help" && parseKeyboardShortcuts(settings).help === "alt+/" ? "?  or  Alt + /" : formatShortcutCombo(parseKeyboardShortcuts(settings)[sc.id])}</kbd>
                   <span className="text-sm font-semibold">{sc.action}</span>
                 </div>
               ))}
+              <div className="flex items-center gap-3">
+                <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface2)] text-xs font-extrabold">Esc</kbd>
+                <span className="text-sm font-semibold">Close search / shortcuts / sheet</span>
+              </div>
             </div>
-            <p className="text-[11px] text-[var(--dim)] mt-4">Typing ke doran Alt shortcuts nahi chalte — Ctrl+K aur Ctrl+P hamesha chalte hain. Print hamesha isi tab mein hota hai, new tab nahi khulta.</p>
+            <p className="text-[11px] text-[var(--dim)] mt-4">Typing ke doran sirf Ctrl wale shortcuts chalte hain. Ye keys Settings → Keyboard Shortcuts se change ho sakti hain. Print hamesha isi tab mein hota hai, new tab nahi khulta.</p>
           </div>
         </div>
       )}
@@ -5739,7 +5805,7 @@ function GlobalSearch({ records, query, setQuery, close, settings, go }: {
             value={query} onChange={(e) => setQuery(e.target.value)} />
           <button type="button" aria-label="Close global search" className={panelBtn} onClick={close}><X size={16} /></button>
         </div>
-        <p className="text-[11px] text-[var(--dim)] mb-2">Tip: press Ctrl+K (or Cmd+K) anywhere to open this search. Esc closes it.</p>
+        <p className="text-[11px] text-[var(--dim)] mb-2">Tip: press {formatShortcutCombo(parseKeyboardShortcuts(settings).search)} anywhere to open this search. Esc closes it.</p>
         {q.length < 2 ? <p className="text-sm text-[var(--dim)] py-4 text-center">Type at least 2 characters to search across every module.</p>
           : results.length === 0 ? <p className="text-sm text-[var(--dim)] py-4 text-center">No results for “{query}”.</p>
           : (
@@ -11158,6 +11224,51 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
     bg: "#e9f4ee", sidebar: "#ffffff", surface: "#ffffff", text: "#10231a",
   });
   const [themeError, setThemeError] = useState("");
+  /* Keyboard shortcuts editor: Change → press the new key combo →
+     Save. Saved at once into server settings (keyboardShortcuts),
+     so the new keys work immediately and after reload/login. */
+  const [shortcutCapture, setShortcutCapture] = useState<ShortcutId | null>(null);
+  const [shortcutPending, setShortcutPending] = useState<{ id: ShortcutId; combo: string } | null>(null);
+  const [shortcutError, setShortcutError] = useState("");
+  async function persistShortcuts(next: Record<ShortcutId, string>, message: string) {
+    const prevDraft = draft;
+    setDraft({ ...draft, keyboardShortcuts: JSON.stringify(next) });
+    setBusy(true);
+    try {
+      await api.saveSettings({ entries: [{ key: "keyboardShortcuts", value: JSON.stringify(next) }] });
+      invalidate(); flash(message);
+      return true;
+    } catch {
+      setDraft(prevDraft);
+      setShortcutError("Shortcut save nahi ho saka — dobara try karein.");
+      return false;
+    } finally { setBusy(false); }
+  }
+  useEffect(() => {
+    if (!shortcutCapture) return;
+    const onCapture = (e: KeyboardEvent) => {
+      e.preventDefault(); e.stopPropagation();
+      if (e.key === "Escape") { setShortcutCapture(null); setShortcutError(""); return; }
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+      const combo = eventShortcutCombo(e);
+      if (!combo) {
+        setShortcutError("Ye key nahi chalegi — Ctrl ya Alt ke sath koi letter/number dabayein (maslan Ctrl + Shift + S), ya F-key. Browser ki reserved keys (Ctrl+T/W/N) bhi nahi chalti.");
+        return;
+      }
+      const current = parseKeyboardShortcuts(draft);
+      const clash = SHORTCUT_DEFS.find((d) => d.id !== shortcutCapture && current[d.id] === combo);
+      if (clash) {
+        setShortcutError(`${formatShortcutCombo(combo)} pehle se "${clash.action}" ke liye hai — koi aur key dabayein, ya Esc se cancel karein.`);
+        return;
+      }
+      setShortcutError("");
+      setShortcutPending({ id: shortcutCapture, combo });
+      setShortcutCapture(null);
+    };
+    window.addEventListener("keydown", onCapture, true);
+    return () => window.removeEventListener("keydown", onCapture, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shortcutCapture, draft.keyboardShortcuts]);
   const usbAvailable = usbApi() !== undefined;
   /* USB devices the user already gave this browser permission for
      (Chrome remembers the grant, so they can be re-added in one
@@ -11704,18 +11815,74 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
       {section("Keyboard Shortcuts", Keyboard, (
         <div>
           <p className="text-xs text-[var(--dim)] mb-3">
-            Keyboard se jaldi kaam karein — kahin bhi <strong>?</strong> ya <strong>Alt + /</strong> dabane se
-            yehi list khul jati hai, <strong>Esc</strong> se band ho jati hai. Print (<strong>Ctrl + P</strong>)
-            hamesha isi tab mein hota hai, new tab nahi khulta. Typing ke doran Alt shortcuts nahi chalte.
+            Har shortcut ke samne <strong>Change</strong> dabayein, phir nayi key dabayein
+            (maslan <strong>Ctrl + Shift + S</strong> ya <strong>Alt + G</strong>) aur <strong>Save</strong> karein —
+            nayi key foran kaam karegi aur permanent save rahegi, reload ya dobara login ke baad bhi.
+            Jo key pehle se kisi aur shortcut par hai, woh nahi lagegi (error aayega).
+            <strong>Esc</strong> hamesha search/list band karta hai. Print hamesha isi tab mein hota hai, new tab nahi khulta.
+            Typing ke doran sirf Ctrl wale shortcuts chalte hain.
           </p>
           <div className="grid sm:grid-cols-2 gap-2">
-            {SHORTCUTS.map((sc) => (
-              <div key={sc.keys} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
-                <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-extrabold">{sc.keys}</kbd>
-                <span className="text-sm font-semibold">{sc.action}</span>
-              </div>
-            ))}
+            {SHORTCUT_DEFS.map((sc) => {
+              const current = parseKeyboardShortcuts(draft);
+              const capturing = shortcutCapture === sc.id;
+              const pending = shortcutPending?.id === sc.id ? shortcutPending.combo : null;
+              return (
+                <div key={sc.id} className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
+                  <kbd className={`shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border text-xs font-extrabold ${capturing ? "border-amber-400 bg-amber-100 text-amber-900 animate-pulse" : "border-[var(--border)] bg-[var(--surface)]"}`}>
+                    {capturing ? "Key dabayein…" : formatShortcutCombo(pending ?? current[sc.id])}
+                  </kbd>
+                  <span className="text-sm font-semibold flex-1 min-w-0">{sc.action}
+                    {pending && <span className="block text-[11px] font-bold text-amber-700">Nayi key — Save dabayein</span>}
+                    {!pending && current[sc.id] !== sc.def && <span className="block text-[11px] font-bold text-[var(--dim)]">Default: {formatShortcutCombo(sc.def)}</span>}
+                  </span>
+                  {pending ? (
+                    <>
+                      <button type="button" disabled={busy} aria-label={`Save ${sc.action} shortcut`}
+                        className="shrink-0 px-3 py-2 rounded-xl text-white text-xs font-extrabold disabled:opacity-60"
+                        style={{ background: draft.theme }}
+                        onClick={async () => {
+                          const next = { ...parseKeyboardShortcuts(draft), [sc.id]: pending };
+                          if (await persistShortcuts(next, `"${sc.action}" shortcut ab ${formatShortcutCombo(pending)} hai — foran kaam karega.`)) {
+                            setShortcutPending(null);
+                          }
+                        }}>Save</button>
+                      <button type="button" disabled={busy} aria-label={`Cancel ${sc.action} shortcut change`}
+                        className="shrink-0 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-extrabold disabled:opacity-60"
+                        onClick={() => { setShortcutPending(null); setShortcutError(""); }}>Cancel</button>
+                    </>
+                  ) : (
+                    <button type="button" disabled={busy} aria-label={`Change ${sc.action} shortcut`}
+                      className="shrink-0 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-extrabold disabled:opacity-60"
+                      onClick={() => { setShortcutError(""); setShortcutPending(null); setShortcutCapture(capturing ? null : sc.id); }}>
+                      {capturing ? "Cancel" : "Change"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+            <div className="flex items-center gap-3 rounded-2xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5">
+              <kbd className="shrink-0 min-w-24 text-center px-2.5 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-xs font-extrabold">Esc</kbd>
+              <span className="text-sm font-semibold flex-1">Close search / shortcuts / sheet</span>
+              <span className="text-[11px] font-bold text-[var(--dim)]">Fixed</span>
+            </div>
           </div>
+          {shortcutCapture && (
+            <p role="status" className="text-xs font-extrabold text-amber-700 mt-3">
+              Ab nayi key dabayein — Ctrl ya Alt ke sath letter/number (maslan Ctrl + Shift + S). Cancel ke liye Esc dabayein.
+            </p>
+          )}
+          {shortcutError && <p role="alert" className="text-xs font-bold text-red-600 mt-3">{shortcutError}</p>}
+          <button type="button" disabled={busy} aria-label="Reset shortcuts to defaults"
+            className="mt-4 px-4 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm font-extrabold disabled:opacity-60"
+            onClick={async () => {
+              if (typeof window !== "undefined" && !window.confirm("Tamam shortcuts default keys par wapas kar dein?")) return;
+              setShortcutCapture(null); setShortcutPending(null); setShortcutError("");
+              const defaults = Object.fromEntries(SHORTCUT_DEFS.map((d) => [d.id, d.def])) as Record<ShortcutId, string>;
+              await persistShortcuts(defaults, "Shortcuts default keys par wapas ho gaye.");
+            }}>
+            Reset Defaults
+          </button>
         </div>
       ))}
 
