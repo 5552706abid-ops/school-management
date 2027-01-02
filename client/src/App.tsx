@@ -8,7 +8,7 @@ import {
   IdCard, Receipt, Award, Database, RefreshCw, Eye, Bell, CalendarDays, Megaphone,
   ClipboardList, UserPlus, BookMarked, Landmark, History, Trash, Moon, Sun,
   Star, Copy, UserRound, ArrowUpCircle, Wallet2, Sparkles, Filter, Flower2, Layers, Code,
-  ArrowLeft, UserCheck, UserX, MessageSquare, Send, Link2, BellRing, CheckCheck, KeyRound, Check, ChevronDown, MessageCircle, Menu, MonitorDown, Camera, ImagePlus, Keyboard,
+  ArrowLeft, UserCheck, UserX, MessageSquare, Send, Link2, BellRing, CheckCheck, KeyRound, Check, ChevronDown, MessageCircle, Menu, MonitorDown, Camera, ImagePlus, Keyboard, Smartphone,
 } from "lucide-react";
 import { api } from "./api";
 import { downloadSourceCode, downloadDesktopSetup, SOURCE_FILE_COUNT, SOURCE_TOTAL_BYTES, DESKTOP_FILE_COUNT } from "./sourceExport";
@@ -3929,6 +3929,22 @@ export function App() {
             </div>
           )}
         </form>
+        <div className="mt-4 rounded-[2rem] border-2 border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 shadow-lg text-center">
+          <p className="font-display text-lg font-extrabold text-[var(--text)] flex items-center justify-center gap-2">
+            <Smartphone size={22} style={{ color: settings.theme }} />Android App
+          </p>
+          <p className="text-sm text-[var(--dim)] mt-1.5 mb-4 leading-relaxed">
+            App aur website aik dusre se connected hain — dono aik hi server aur aik hi data use karte hain.
+            Aik par change karo, dusre par foran dikhta hai.
+          </p>
+          <a href="/School-Management.apk" download="School-Management.apk"
+            aria-label="Download Android App (APK)"
+            className="inline-flex items-center justify-center gap-2 w-full sm:w-auto px-6 py-4 rounded-2xl text-white text-base font-extrabold shadow-md transition hover:brightness-110 active:scale-[0.99]"
+            style={{ background: settings.theme }}>
+            <Download size={20} />Download Android App (APK)
+          </a>
+          <p className="text-[11px] text-[var(--dim)] mt-3">Download karke file tap karo aur Install dabao. Agar Android permission mange to Allow kar do.</p>
+        </div>
         </div>
         </div>
       </main>
@@ -11675,6 +11691,30 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
               {logoControl("logoGirls", "Girls Portion Logo", "Uses the main school logo.")}
             </div>
           </div>
+        </div>
+      ))}
+
+      {section("Android App — App + Website Connected", Smartphone, (
+        <div>
+          <p className="text-sm text-[var(--dim)] leading-relaxed mb-4">
+            <strong className="text-[var(--text)]">App aur website aik dusre se connected hain</strong> — dono aik hi
+            server aur aik hi database use karte hain. Students, teachers, fees, attendance — jo change app par
+            karo ge woh website par foran dikhega, aur jo website par karo ge woh app par. Alag data nahi hai,
+            aik hi system hai.
+          </p>
+          <a href="/School-Management.apk" download="School-Management.apk"
+            aria-label="Download Android App (APK)"
+            className="inline-flex items-center justify-center gap-2 px-6 py-4 rounded-2xl text-white text-base font-extrabold shadow-md transition hover:brightness-110 active:scale-[0.99]"
+            style={{ background: draft.theme }}>
+            <Download size={20} />Download Android App (APK)
+          </a>
+          <p className="text-xs text-[var(--dim)] mt-3 leading-relaxed">
+            Ye permanent download link hai: <strong className="text-[var(--text)]">/School-Management.apk</strong> —
+            login screen par bhi yehi button hai, taake har teacher apne mobile par app install kar sake.
+            Download karke file tap karo, Install dabao, phir apne hi username/password se login karo.
+            Agar Android "unknown apps" ki permission mange to Allow kar do. App ke liye internet zaroori hai,
+            kyunki data server par hai — isi liye app aur website hamesha aik jaisay rehte hain.
+          </p>
         </div>
       ))}
 
