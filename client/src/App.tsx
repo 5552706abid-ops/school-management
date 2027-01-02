@@ -1397,10 +1397,10 @@ const PRINT_DOCS = [
   { kind: "salary", label: "Salary Slip" },
   { kind: "report", label: "Reports" },
 ];
-/* Permanent print formats: selecting a format once (in any print
-   preview, in Reports, or in Settings) saves it immediately into
-   these Settings keys, and every later print of that document uses
-   the same design until the user changes it again. */
+/* Permanent print formats: the format is selected ONCE in
+   Settings → Print Formats only, saved permanently into these
+   Settings keys, and every print preview shows ONLY that selected
+   format — the other formats are not shown in previews at all. */
 const FORMAT_SETTING_KEY: Record<string, string> = {
   challan: "challanFormat", reportcard: "reportCardFormat",
   idcard: "idCardFormat", idcards: "idCardFormat",
@@ -5145,44 +5145,38 @@ export function App() {
         const docLabel = PRINT_DOCS.find((x) => x.kind === docKind)?.label ?? "Document";
         const selectedPrinter = printers.find((x) => x.id === printState.printerId)
           ?? printerForDoc(settings, printState.kind);
+        /* Only the format selected in Settings is shown/printed here;
+           other formats never appear in the preview. */
+        const formatKey = FORMAT_SETTING_KEY[printState.kind];
+        const selectedFormat = formatKey
+          ? (num(settings[formatKey]) || printState.format) : printState.format;
+        const selectedFormatName = (printState.kind === "idcard" || printState.kind === "idcards"
+          ? ID_FORMAT_NAMES : FORMAT_NAMES)[selectedFormat - 1] ?? "";
         return (
         <div className="fixed inset-0 z-40 bg-black/60 overflow-y-auto p-3 pb-safe" role="dialog" aria-label="Print preview">
           <div className={`mx-auto my-4 ${printState.kind === "challan" ? "max-w-6xl" : "max-w-3xl"}`}>
             <div className="bg-[var(--surface)] rounded-2xl p-3 mb-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-display font-bold text-sm mr-1">Format (Permanent Default):</span>
-                {(printState.kind === "idcard" || printState.kind === "idcards" ? ID_FORMAT_NAMES : FORMAT_NAMES).map((name, i) => (
-                  <button key={name} type="button" aria-label={`Set format ${i + 1} ${name} as permanent default for ${docLabel}`}
-                    onClick={() => {
-                      setPrintState({ ...printState, format: i + 1 });
-                      const key = FORMAT_SETTING_KEY[printState.kind];
-                      if (key) {
-                        void api.saveSettings({ entries: [{ key, value: String(i + 1) }] })
-                          .then(() => {
-                            invalidate();
-                            flash(`${docLabel} format ${i + 1}. ${name} saved as the permanent default — every print will use this design until you change it.`);
-                          })
-                          .catch(() => flash("Format applied for this print, but could not be saved as permanent. Please try again."));
-                      }
-                    }}
-                    className={`px-3 py-2.5 min-h-11 rounded-lg text-xs font-bold ${printState.format === i + 1 ? "text-white" : "bg-[var(--surface2)] border border-[var(--border)]"}`}
-                    style={printState.format === i + 1 ? { background: ID_FORMAT_COLORS[i] ?? FORMAT_COLORS[i] } : undefined}>
-                    {i + 1}. {name}{printState.format === i + 1 ? " • Permanent" : ""}
-                  </button>
-                ))}
+                <span className="inline-flex items-center gap-1.5 px-3 py-2.5 min-h-11 rounded-lg text-xs font-bold text-white"
+                  style={{ background: (printState.kind === "idcard" || printState.kind === "idcards" ? ID_FORMAT_COLORS : FORMAT_COLORS)[selectedFormat - 1] ?? "#065f46" }}>
+                  {docLabel} Format: {selectedFormat}. {selectedFormatName}
+                </span>
+                <span className="text-[11px] font-semibold text-[var(--dim)]">
+                  Selected in Settings → Print Formats — change it there only.
+                </span>
                 <span className="flex-1" />
                 <button type="button" className={btnAccent} style={{ background: settings.theme }}
                   aria-label={`Print ${docLabel} now`}
                   onClick={() => {
                     const el = document.getElementById("print-area");
                     const html = wrapPrintHtml(settings.schoolName || docLabel, el?.outerHTML ?? "", selectedPrinter,
-                      pageOptsFor(printState.kind, selectedPrinter, printState.format));
+                      pageOptsFor(printState.kind, selectedPrinter, selectedFormat));
                     if (openPrintDialog(html)) {
                       flash(printState.kind === "challan"
                         ? "Print dialog opening — fee challan is set to one A4 page with 3 copies (School, Parent, Record). Your connected printer will appear in the dialog, just press Print."
                         : `Print dialog opening for ${printerSummary(selectedPrinter)} — your connected printer will appear there, just press Print.`);
                     } else {
-                      download(`${printState.kind}-format${printState.format}.html`, html, "text/html");
+                      download(`${printState.kind}-format${selectedFormat}.html`, html, "text/html");
                       flash("The browser blocked the print dialog, so the print file was downloaded — open it to print.");
                     }
                   }}>
@@ -5191,9 +5185,9 @@ export function App() {
                 <button type="button" className={btnGhost} aria-label="Download print file"
                   onClick={() => {
                     const el = document.getElementById("print-area");
-                    download(`${printState.kind}-format${printState.format}.html`,
+                    download(`${printState.kind}-format${selectedFormat}.html`,
                       wrapPrintHtml(settings.schoolName || docLabel, el?.outerHTML ?? "", selectedPrinter,
-                        pageOptsFor(printState.kind, selectedPrinter, printState.format)), "text/html");
+                        pageOptsFor(printState.kind, selectedPrinter, selectedFormat)), "text/html");
                     flash(`Print file downloaded for ${printerSummary(selectedPrinter)}. Open it any time to print.`);
                   }}>
                   <Download size={16} />Download File
@@ -5229,7 +5223,7 @@ export function App() {
                 <p className="text-xs font-bold pb-2.5">{printState.kind === "challan"
                       ? `One A4 page • 3 copies: School Copy, Parent Copy, Record Copy${selectedPrinter ? ` • ${selectedPrinter.name}` : ""}`
                       : printState.kind === "idcard" || printState.kind === "idcards"
-                        ? `Student ID Card size: ${idCardLandscape(printState.format) ? ID_CARD_SIZE_LABEL : `${ID_CARD_H_IN} × ${ID_CARD_W_IN} inch`} • ${printerSummary(selectedPrinter)}`
+                        ? `Student ID Card size: ${idCardLandscape(selectedFormat) ? ID_CARD_SIZE_LABEL : `${ID_CARD_H_IN} × ${ID_CARD_W_IN} inch`} • ${printerSummary(selectedPrinter)}`
                         : printerSummary(selectedPrinter)}</p>
               </div>
               <p className="text-[11px] text-[var(--dim)] mt-2 leading-relaxed">
@@ -5245,8 +5239,9 @@ export function App() {
                   : " Your permanent default printer for this document is auto-selected above — selecting another printer here saves it as the new permanent default."}
               </p>
               <p className="text-[11px] text-[var(--dim)] mt-1.5 leading-relaxed">
-                <strong>Permanent format:</strong> select a format once and it is saved permanently — every
-                {` ${docLabel} `}print will always use that design until you change it.
+                <strong>Permanent format:</strong> this format is selected in Settings → Print Formats.
+                Only this selected format is shown here; every {` ${docLabel} `}print uses this same design
+                until you change it in Settings.
                 {printState.kind === "challan"
                   ? " Fee challan always prints 3 copies on one A4 page — School Copy, Parent Copy and Record Copy — with dashed cut lines between them."
                   : ""}
@@ -5258,7 +5253,7 @@ export function App() {
                 padding: Math.min(48, Math.round((printState.kind === "challan"
                   ? Math.min(selectedPrinter?.margin ?? 8, 10) : (selectedPrinter?.margin ?? 10)) * 3.78)),
               }}>
-              <PrintDoc kind={printState.kind} rec={printState.rec} all={records} settings={settings} format={printState.format} />
+              <PrintDoc kind={printState.kind} rec={printState.rec} all={records} settings={settings} format={selectedFormat} />
             </div>
             <p className="text-center text-xs text-white/80 mt-3">Print Now opens the print dialog directly — your connected printer will be there, just press Print.</p>
           </div>
@@ -10684,11 +10679,9 @@ function Reports({ records, settings, cur, reportType, setReportType, portionLab
   reportType: string; setReportType: (v: string) => void; portionLabel: string; portionView: string;
   allowed: string[];
 }) {
-  const [format, setFormat] = useState(num(settings.printFormat) || 1);
-  const [formatSaved, setFormatSaved] = useState("");
-  const queryClient = useQueryClient();
-  // Always follow the permanent report format saved in Settings.
-  useEffect(() => { setFormat(num(settings.printFormat) || 1); }, [settings.printFormat]);
+  // Only the report format selected in Settings → Print Formats is
+  // shown/printed here; other formats are not offered in Reports.
+  const format = num(settings.printFormat) || 1;
   const fees = records.filter((r) => r.module === "fees");
   const defs: Record<string, { label: string; rows: Record<string, string>[]; totalLabel: string; total: string }> = {
     "fee-defaulters": {
@@ -10800,22 +10793,13 @@ function Reports({ records, settings, cur, reportType, setReportType, portionLab
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <span className="text-sm font-bold">Print Format (Permanent Default):</span>
-        {FORMAT_NAMES.map((name, i) => (
-          <button key={name} type="button" aria-label={`Set report format ${i + 1} ${name} as permanent default`}
-            onClick={() => {
-              setFormat(i + 1);
-              void api.saveSettings({ entries: [{ key: "printFormat", value: String(i + 1) }] })
-                .then(() => {
-                  void queryClient.invalidateQueries({ queryKey: ["school"] });
-                  setFormatSaved(`Report format ${i + 1}. ${name} saved as the permanent default — every report print will use this design until you change it.`);
-                })
-                .catch(() => setFormatSaved("Format applied for this print, but could not be saved as permanent. Please try again."));
-            }}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold ${format === i + 1 ? "text-white" : "bg-[var(--surface)] border border-[var(--border)]"}`}
-            style={format === i + 1 ? { background: FORMAT_COLORS[i] } : undefined}>{i + 1}. {name}{format === i + 1 ? " • Permanent" : ""}</button>
-        ))}
-        {formatSaved && <span className="text-xs font-semibold text-[var(--dim)]" role="status">{formatSaved}</span>}
+        <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-white"
+          style={{ background: FORMAT_COLORS[format - 1] ?? "#065f46" }}>
+          Print Format: {format}. {FORMAT_NAMES[format - 1] ?? ""}
+        </span>
+        <span className="text-[11px] font-semibold text-[var(--dim)]">
+          Selected in Settings → Print Formats — change it there only.
+        </span>
         <span className="flex-1" />
         <button type="button" aria-label="Export report CSV" className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm font-semibold"
           onClick={() => def && download(`${reportType}.csv`, toCsv(def.rows), "text/csv")}><Download size={16} />CSV</button>
@@ -11303,7 +11287,7 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
         onChange={(e) => void persistFormat(key, e.target.value, label, FORMAT_NAMES[num(e.target.value) - 1] ?? "")}>
         {FORMAT_NAMES.map((n, i) => <option key={n} value={String(i + 1)}>{i + 1}. {n}</option>)}
       </select>
-      <span className="block mt-1 font-semibold">Select once — saved permanently, no Save button needed.</span>
+      <span className="block mt-1 font-semibold">Select once here — saved permanently, no Save button needed. Previews show only this format.</span>
     </label>
   );
   const section = (title: string, icon: typeof Settings, children: React.ReactNode) => (
@@ -11574,8 +11558,9 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
             {field("idCardValidity", "ID Card Validity Text (blank = Valid for Session)")}
           </div>
           <p className="text-xs font-semibold rounded-xl border border-[var(--border)] bg-[var(--surface2)] px-3 py-2.5 leading-relaxed">
-            Permanent formats: select any format once — here, in a print preview, or in Reports — and it is saved
-            permanently. Every print of that document will always use that design until you change it. Fee challan
+            Permanent formats: select a format once here in Settings and it is saved permanently.
+            Print previews and Reports show ONLY the format selected here — the other formats are not shown there.
+            Every print of that document will always use that design until you change it here. Fee challan
             always prints 3 copies on one A4 page: School Copy, Parent Copy and Record Copy, with dashed cut lines.
           </p>
           <p className="text-xs text-[var(--dim)]">
