@@ -42,6 +42,9 @@ const SOURCE_FILES = [
   "vite.config.ts",
   "tsconfig.json",
   "vercel.json",
+  "wrangler.toml",
+  "client/public/_routes.json",
+  "client/public/_headers",
   ".env.example",
   "client/index.html",
   "client/public/.well-known/assetlinks.json",
@@ -57,6 +60,8 @@ const SOURCE_FILES = [
   "server/src/db.ts",
   "server/src/session.ts",
   "api/actions.ts",
+  "functions/api/actions.ts",
+  "server/src/dispatch.ts",
   "scripts/generate-source-bundle.mjs",
   // Windows .exe (Electron) build setup — no data, no passwords;
   // config.json ships with an empty appUrl to fill in before building.
