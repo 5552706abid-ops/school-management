@@ -61,11 +61,73 @@ const LEGACY_THEME_MAP: Record<string, string> = {
   "#065f46": "emerald-gold", "#1e40af": "royal-blue", "#6d28d9": "purple",
   "#0f766e": "teal", "#7f1d1d": "maroon", "#881337": "maroon", "#064e3b": "emerald-gold",
 };
+/* ---------- Custom themes (Settings → Create Theme) ----------
+   Saved in settings.customThemes as a JSON array; the applied one is
+   settings.themeName = "custom:<id>" so it survives reload/login on
+   every device (server settings). Boys light blue / Girls light pink
+   portion colours are fixed in PORTIONS and never follow the theme. */
+type CustomTheme = {
+  id: string; name: string; primary: string; accent: string;
+  bg: string; sidebar: string; surface: string; text: string;
+};
+const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+function parseCustomThemes(settings: Record<string, string>): CustomTheme[] {
+  try {
+    const raw = JSON.parse(settings.customThemes || "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((t): t is CustomTheme => {
+      if (!t || typeof t !== "object") return false;
+      const x = t as Record<string, unknown>;
+      return typeof x.id === "string" && x.id.length > 0
+        && typeof x.name === "string" && x.name.trim().length > 0
+        && ["primary", "accent", "bg", "sidebar", "surface", "text"]
+          .every((k) => typeof x[k] === "string" && HEX_RE.test(x[k] as string));
+    }).slice(0, 50);
+  } catch { return []; }
+}
+function mixHex(a: string, b: string, amt: number): string {
+  const pa = [1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16));
+  const pb = [1, 3, 5].map((i) => parseInt(b.slice(i, i + 2), 16));
+  return "#" + pa.map((v, i) => Math.round(v + ((pb[i] ?? v) - v) * amt)
+    .toString(16).padStart(2, "0")).join("");
+}
+function hexLuminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+  return 0.2126 * (r ?? 0) + 0.7152 * (g ?? 0) + 0.0722 * (b ?? 0);
+}
+function customThemeDef(t: CustomTheme) {
+  const darkText = hexLuminance(t.text) > 0.55 ? t.text : mixHex(t.text, "#ffffff", 0.88);
+  const darkSurface = mixHex(t.surface, "#000000", 0.82);
+  return {
+    key: `custom:${t.id}`, name: t.name, primary: t.primary, accent: t.accent,
+    light: {
+      bg: t.bg, surface: t.surface, surface2: mixHex(t.surface, t.primary, 0.12),
+      text: t.text, dim: mixHex(t.text, t.bg, 0.38),
+      border: mixHex(t.surface, t.text, 0.2), sidebar: t.sidebar,
+    },
+    dark: {
+      bg: mixHex(t.bg, "#000000", 0.8), surface: darkSurface,
+      surface2: mixHex(t.surface, "#000000", 0.68),
+      text: darkText, dim: mixHex(darkText, "#000000", 0.35),
+      border: mixHex(darkSurface, "#ffffff", 0.2),
+      sidebar: mixHex(t.sidebar, "#000000", 0.8),
+    },
+  };
+}
 function activeTheme(settings: Record<string, string>) {
+  if ((settings.themeName ?? "").startsWith("custom:")) {
+    const id = (settings.themeName ?? "").slice("custom:".length);
+    const custom = parseCustomThemes(settings).find((t) => t.id === id);
+    if (custom) return customThemeDef(custom);
+  }
   const found = THEMES.find((t) => t.key === settings.themeName)
     ?? THEMES.find((t) => t.key === "emerald-gold");
   if (!found) throw new Error("Theme definitions missing");
-  return found;
+  return {
+    ...found,
+    light: { ...found.light, sidebar: found.light.surface },
+    dark: { ...found.dark, sidebar: found.dark.surface },
+  };
 }
 const PORTION_IMAGES: Record<string, { src: string; alt: string }> = {
   girls: { src: libraryImg, alt: "Students reading together in the school library" },
@@ -972,7 +1034,7 @@ const ROLES: Record<string, { modules: string[]; desc: string }> = {
 const DEFAULT_SETTINGS: Record<string, string> = {
   schoolName: "My School", tagline: "Knowledge • Discipline • Character", address: "", phone: "", email: "",
   schoolLogo: "", logoGirls: "", logoBoys: "",
-  principalName: "", session: "2026-27", currency: "Rs", theme: "#064e3b", themeName: "emerald-gold",
+  principalName: "", session: "2026-27", currency: "Rs", theme: "#064e3b", themeName: "emerald-gold", customThemes: "[]",
   challanFormat: "1", reportCardFormat: "1", idCardFormat: "8", printFormat: "1", salaryFormat: "1",
   idCardColor: "", idCardTagline: "", idCardValidity: "",
   lateFeePerDay: "50", passingMarks: "40", receiptPrefix: "FEE-", admissionPrefix: "ADM-",
@@ -2570,7 +2632,14 @@ export function App() {
     // Migrate the old single-colour theme to a full named theme so the
     // new Emerald Gold look (or the colour previously picked) applies.
     const stored = Object.fromEntries((dataQ.data?.settings ?? []).map((s) => [s.key, s.value]));
-    if (!THEMES.some((t) => t.key === stored.themeName)) {
+    const storedCustom = (stored.themeName ?? "").startsWith("custom:")
+      ? parseCustomThemes({ customThemes: stored.customThemes ?? "[]" })
+        .find((t) => `custom:${t.id}` === stored.themeName)
+      : undefined;
+    if (storedCustom) {
+      merged.themeName = stored.themeName as string;
+      merged.theme = storedCustom.primary;
+    } else if (!THEMES.some((t) => t.key === stored.themeName)) {
       const mapped = LEGACY_THEME_MAP[(stored.theme ?? "").toLowerCase()];
       if (mapped) {
         merged.themeName = mapped;
@@ -2850,6 +2919,7 @@ export function App() {
     ["--bg" as string]: palette.bg, ["--surface" as string]: palette.surface,
     ["--surface2" as string]: palette.surface2, ["--text" as string]: palette.text,
     ["--dim" as string]: palette.dim, ["--border" as string]: palette.border,
+    ["--sidebar" as string]: palette.sidebar,
     ["--accent" as string]: settings.theme, ["--gold" as string]: activeTheme(settings).accent,
     ["--accent2" as string]: activeTheme(settings).accent,
     colorScheme: darkActive ? "dark" as const : "light" as const,
@@ -3909,7 +3979,7 @@ export function App() {
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <div className="lg:flex lg:items-start">
         {/* Sidebar / top nav */}
-        <aside className="lg:w-[440px] lg:shrink-0 lg:py-5 lg:border-r lg:border-[var(--border)] lg:self-start lg:sticky lg:top-0 overflow-hidden lg:flex lg:flex-col lg:h-screen lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--surface) 0%, var(--surface2) 100%)` }}>
+        <aside className="lg:w-[440px] lg:shrink-0 lg:py-5 lg:border-r lg:border-[var(--border)] lg:self-start lg:sticky lg:top-0 overflow-hidden lg:flex lg:flex-col lg:h-screen lg:overscroll-contain" style={{ background: `linear-gradient(180deg, var(--sidebar) 0%, var(--surface2) 100%)` }}>
           <div className="px-4 pt-4 lg:px-6 lg:pt-1 flex flex-wrap items-center gap-2 lg:shrink-0">
             <SchoolLogo settings={settings} portion={effectivePortion} />
             <div className="min-w-0 flex-1 basis-36">
@@ -11001,6 +11071,11 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
   const [usbConnecting, setUsbConnecting] = useState(false);
   const [usbMessage, setUsbMessage] = useState("");
   const [usbGranted, setUsbGranted] = useState<UsbPrinterDevice[]>([]);
+  const [themeForm, setThemeForm] = useState<CustomTheme>({
+    id: "", name: "", primary: "#065f46", accent: "#f59e0b",
+    bg: "#e9f4ee", sidebar: "#ffffff", surface: "#ffffff", text: "#10231a",
+  });
+  const [themeError, setThemeError] = useState("");
   const usbAvailable = usbApi() !== undefined;
   /* USB devices the user already gave this browser permission for
      (Chrome remembers the grant, so they can be re-added in one
@@ -11035,6 +11110,78 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
       flash(`${name} theme applied everywhere — login, sidebar, buttons and dashboard.`);
     } catch { flash("Could not apply the theme. Please try again."); }
     finally { setBusy(false); }
+  }
+
+  /* Custom themes: saved immediately (like logo/theme) into the
+     customThemes setting; applying one also saves themeName/theme so
+     it stays applied after reload and on every device. */
+  async function persistCustomThemes(next: CustomTheme[], apply: CustomTheme | null, message: string) {
+    const entries = [{ key: "customThemes", value: JSON.stringify(next) }];
+    const nextDraft: Record<string, string> = { ...draft, customThemes: JSON.stringify(next) };
+    if (apply) {
+      entries.push({ key: "themeName", value: `custom:${apply.id}` }, { key: "theme", value: apply.primary });
+      nextDraft.themeName = `custom:${apply.id}`;
+      nextDraft.theme = apply.primary;
+    }
+    setDraft(nextDraft);
+    setBusy(true);
+    try {
+      await api.saveSettings({ entries });
+      invalidate(); flash(message);
+      return true;
+    } catch {
+      setDraft(draft);
+      flash("Could not save the theme. Please try again.");
+      return false;
+    } finally { setBusy(false); }
+  }
+  async function saveCustomTheme() {
+    const name = themeForm.name.trim();
+    if (!name) { setThemeError("Theme name likhein — pehle theme ka naam dein."); return; }
+    const colours = [themeForm.primary, themeForm.accent, themeForm.bg, themeForm.sidebar, themeForm.surface, themeForm.text];
+    if (!colours.every((c) => HEX_RE.test(c))) { setThemeError("Har colour sahi hex hona chahiye, maslan #065f46."); return; }
+    const existing = parseCustomThemes(draft);
+    if (existing.some((t) => t.id !== themeForm.id && t.name.trim().toLowerCase() === name.toLowerCase())) {
+      setThemeError(`"${name}" naam ka theme pehle se hai — doosra naam dein ya usi ko Edit karein.`);
+      return;
+    }
+    setThemeError("");
+    const isNew = !themeForm.id;
+    const saved: CustomTheme = {
+      ...themeForm, name,
+      id: themeForm.id || `t${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`,
+    };
+    const next = isNew ? [...existing, saved] : existing.map((t) => (t.id === saved.id ? saved : t));
+    const wasActive = draft.themeName === `custom:${saved.id}`;
+    const ok = await persistCustomThemes(next, isNew || wasActive ? saved : null,
+      isNew ? `"${name}" theme save ho gaya aur apply bhi ho gaya — poori app par yehi theme rahega.`
+        : wasActive ? `"${name}" theme update ho gaya aur applied hai.`
+        : `"${name}" theme update ho gaya. Apply karne ke liye neeche list se Apply dabayein.`);
+    if (ok) setThemeForm(saved);
+  }
+  async function deleteCustomTheme(t: CustomTheme) {
+    if (typeof window !== "undefined" && !window.confirm(`"${t.name}" theme delete kar dein?`)) return;
+    const next = parseCustomThemes(draft).filter((x) => x.id !== t.id);
+    const wasActive = draft.themeName === `custom:${t.id}`;
+    if (themeForm.id === t.id) {
+      setThemeForm({ id: "", name: "", primary: "#065f46", accent: "#f59e0b", bg: "#e9f4ee", sidebar: "#ffffff", surface: "#ffffff", text: "#10231a" });
+    }
+    if (wasActive) {
+      const entries = [
+        { key: "customThemes", value: JSON.stringify(next) },
+        { key: "themeName", value: "emerald-gold" }, { key: "theme", value: "#065f46" },
+      ];
+      setDraft({ ...draft, customThemes: JSON.stringify(next), themeName: "emerald-gold", theme: "#065f46" });
+      setBusy(true);
+      try {
+        await api.saveSettings({ entries });
+        invalidate();
+        flash(`"${t.name}" theme delete ho gaya — Emerald Gold theme wapas apply ho gaya.`);
+      } catch { setDraft(draft); flash("Could not delete the theme. Please try again."); }
+      finally { setBusy(false); }
+      return;
+    }
+    await persistCustomThemes(next, null, `"${t.name}" theme delete ho gaya.`);
   }
 
   /* Printer profiles: saved immediately (like logo/theme) into the
@@ -11475,8 +11622,9 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
       {section("Theme — Choose Your Colours", Eye, (
         <div>
           <p className="text-xs text-[var(--dim)] mb-3">
-            Pick one of the 5 themes — it applies instantly to the login screen, sidebar, buttons,
-            dashboard cards and print headers. Dark mode keeps working with every theme.
+            Pick one of the 5 themes, or create your own theme below — it applies instantly to the
+            login screen, sidebar, buttons, dashboard cards and print headers. Dark mode keeps
+            working with every theme, custom themes included.
             Current theme: <strong className="text-[var(--text)]">{draft.themeName === "custom" ? "Custom colour" : activeTheme(draft).name}</strong>
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
@@ -11514,6 +11662,133 @@ function SettingsPanel({ draft, setDraft, records, busy, setBusy, flash, invalid
                 style={{ background: draft.theme }}>Apply Custom Colour</button>
             )}
             <p className="text-[11px] text-[var(--dim)] flex-1 min-w-44">Custom colour changes the main colour only and keeps the Emerald Gold background. Choose a theme above anytime to go back.</p>
+          </div>
+          <div className="mt-6 rounded-3xl border-2 border-[var(--border)] bg-[var(--surface2)] p-4 sm:p-5">
+            <p className="font-display font-extrabold text-lg flex items-center gap-2">
+              <Sparkles size={20} style={{ color: draft.theme }} />
+              {themeForm.id ? `Edit Theme — ${themeForm.name || "Custom Theme"}` : "Create Theme — Apna Theme Banayein"}
+            </p>
+            <p className="text-xs text-[var(--dim)] mt-1 mb-4 leading-relaxed">
+              Theme ka naam dein, colours choose karein, preview dekhein aur Save Theme dabayein.
+              Save karte hi naya theme poori app/website par apply ho jayega aur permanent save rahega —
+              reload ya dobara login ke baad bhi yehi rahega. Boys light blue aur Girls light pink
+              portion colours theme se nahi badalte, woh hamesha wohi rahenge.
+            </p>
+            <div className="grid lg:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-bold text-[var(--dim)]">Theme Name
+                  <input aria-label="Custom theme name" className={inputCls} value={themeForm.name}
+                    placeholder="Maslan: My School Theme"
+                    onChange={(e) => setThemeForm({ ...themeForm, name: e.target.value })} />
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-3">
+                  {([
+                    ["primary", "Primary / Main Colour"],
+                    ["accent", "Accent Colour"],
+                    ["bg", "Background Colour"],
+                    ["sidebar", "Sidebar / Task Bar Colour"],
+                    ["surface", "Card / Surface Colour"],
+                    ["text", "Text Colour"],
+                  ] as [keyof CustomTheme, string][]).map(([key, label]) => (
+                    <label key={key} className="text-xs font-bold text-[var(--dim)]">{label}
+                      <span className="flex items-center gap-1.5 mt-1">
+                        <input aria-label={label} type="color"
+                          className="w-12 h-11 shrink-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] cursor-pointer"
+                          value={HEX_RE.test(themeForm[key]) ? themeForm[key] : "#000000"}
+                          onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.value })} />
+                        <input aria-label={`${label} hex`} className="w-full min-w-0 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-2 py-2.5 text-xs font-bold uppercase"
+                          value={themeForm[key]}
+                          onChange={(e) => setThemeForm({ ...themeForm, [key]: e.target.value.trim() })} />
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                {themeError && <p role="alert" className="text-xs font-bold text-red-600 mt-3">{themeError}</p>}
+                <div className="flex flex-wrap gap-2 mt-4">
+                  <button type="button" disabled={busy} aria-label="Save custom theme"
+                    onClick={() => void saveCustomTheme()}
+                    className="px-5 py-3 rounded-2xl text-white text-sm font-extrabold disabled:opacity-60"
+                    style={{ background: HEX_RE.test(themeForm.primary) ? themeForm.primary : draft.theme }}>
+                    {themeForm.id ? "Save Theme Changes" : "Save Theme"}
+                  </button>
+                  {themeForm.id && (
+                    <button type="button" disabled={busy} aria-label="Cancel editing theme, create a new theme"
+                      onClick={() => { setThemeError(""); setThemeForm({ id: "", name: "", primary: "#065f46", accent: "#f59e0b", bg: "#e9f4ee", sidebar: "#ffffff", surface: "#ffffff", text: "#10231a" }); }}
+                      className="px-4 py-3 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-sm font-extrabold disabled:opacity-60">
+                      New Theme Banayein
+                    </button>
+                  )}
+                </div>
+              </div>
+              <div aria-label="Theme live preview">
+                <p className="text-xs font-bold text-[var(--dim)] mb-1.5">Live Preview</p>
+                <div className="rounded-3xl border border-[var(--border)] overflow-hidden shadow-sm flex min-h-52"
+                  style={{ background: themeForm.bg, color: themeForm.text }}>
+                  <div className="w-28 sm:w-36 shrink-0 p-3" style={{ background: themeForm.sidebar }}>
+                    <p className="font-display font-extrabold text-sm truncate">{draft.schoolName || "My School"}</p>
+                    <p className="text-[10px] font-bold opacity-70 mb-3">Task Bar</p>
+                    <span className="block rounded-xl px-2.5 py-2 text-[11px] font-extrabold text-white mb-1.5" style={{ background: themeForm.primary }}>Dashboard</span>
+                    <span className="block rounded-xl px-2.5 py-2 text-[11px] font-bold mb-1.5" style={{ background: themeForm.surface, color: themeForm.text }}>Students</span>
+                    <span className="block rounded-xl px-2.5 py-2 text-[11px] font-bold" style={{ background: themeForm.surface, color: themeForm.text }}>Fees</span>
+                  </div>
+                  <div className="flex-1 min-w-0 p-3 sm:p-4">
+                    <p className="font-display font-extrabold truncate">{themeForm.name.trim() || "My Theme"}</p>
+                    <div className="rounded-2xl p-3 mt-2 shadow-sm" style={{ background: themeForm.surface, color: themeForm.text }}>
+                      <p className="text-xs font-extrabold">Total Students</p>
+                      <p className="font-display text-2xl font-extrabold" style={{ color: themeForm.primary }}>48</p>
+                      <span className="inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold text-white" style={{ background: themeForm.accent }}>Accent</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-2.5">
+                      <span className="rounded-full px-2 py-1 text-[10px] font-extrabold" style={{ background: "#dbeafe", color: "#1e40af" }}>Boys Portion</span>
+                      <span className="rounded-full px-2 py-1 text-[10px] font-extrabold" style={{ background: "#fce7f3", color: "#9d174d" }}>Girls Portion</span>
+                    </div>
+                    <span className="inline-block rounded-xl px-3 py-2 text-[11px] font-extrabold text-white mt-3" style={{ background: themeForm.primary }}>Main Button</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            {parseCustomThemes(draft).length > 0 && (
+              <div className="mt-5">
+                <p className="text-xs font-extrabold tracking-wide text-[var(--dim)] mb-2">SAVED CUSTOM THEMES</p>
+                <div className="grid sm:grid-cols-2 gap-2.5">
+                  {parseCustomThemes(draft).map((t) => {
+                    const active = draft.themeName === `custom:${t.id}`;
+                    return (
+                      <div key={t.id} className="rounded-3xl border-2 p-3.5 bg-[var(--surface)]"
+                        style={{ borderColor: active ? t.accent : "var(--border)" }}>
+                        <div className="flex items-center gap-2">
+                          <span className="flex shrink-0" aria-hidden="true">
+                            {[t.primary, t.accent, t.bg, t.sidebar, t.surface].map((c, i) => (
+                              <span key={i} className={`w-6 h-6 rounded-full border-2 border-white shadow ${i ? "-ml-2" : ""}`} style={{ background: c }} />
+                            ))}
+                          </span>
+                          <span className="font-display font-extrabold text-sm truncate flex-1 min-w-0">{t.name}</span>
+                          {active && <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full text-white shrink-0" style={{ background: t.primary }}>✓ Applied</span>}
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 mt-3">
+                          <button type="button" disabled={busy || active} aria-label={`Apply ${t.name} theme`}
+                            onClick={() => void persistCustomThemes(parseCustomThemes(draft), t, `"${t.name}" theme apply ho gaya — poori app par yehi theme permanent rahega.`)}
+                            className="px-3 py-2 rounded-xl text-white text-xs font-extrabold disabled:opacity-50"
+                            style={{ background: t.primary }}>
+                            {active ? "Applied Hai" : "Apply"}
+                          </button>
+                          <button type="button" disabled={busy} aria-label={`Edit ${t.name} theme`}
+                            onClick={() => { setThemeError(""); setThemeForm(t); }}
+                            className="px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface2)] text-xs font-extrabold disabled:opacity-50">
+                            Edit
+                          </button>
+                          <button type="button" disabled={busy} aria-label={`Delete ${t.name} theme`}
+                            onClick={() => void deleteCustomTheme(t)}
+                            className="px-3 py-2 rounded-xl bg-red-600 text-white text-xs font-extrabold disabled:opacity-50">
+                            Delete
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
           <div className="grid sm:grid-cols-3 gap-3 mt-4">
             {[{ src: campusImg, label: "Campus" }, { src: classroomImg, label: "Classroom" }, { src: libraryImg, label: "Reading Room" }].map((g) => (
